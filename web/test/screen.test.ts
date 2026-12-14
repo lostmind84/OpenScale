@@ -41,11 +41,21 @@ function seenWithTouchMode(enabled: boolean): Catalog {
   }
 }
 
+/** Le même catalogue, avec l'étiquette de contenant vide activée ou non. */
+function seenWithContainerLabel(enabled: boolean): Catalog {
+  return {
+    ...catalog,
+    presentation: { ...catalog.presentation, container_label: enabled },
+  }
+}
+
 /** Les corps envoyés à `POST /api/v1/weigh`, dans l'ordre. */
 let posted: { route: string; body: Record<string, unknown> }[] = []
 
 /** Code HTTP retourné aux POST (202 accepté par défaut, 200 pour un refus silencieux). */
 let postStatus = 202
+/** Corps JSON retourné aux POST. */
+let postBody = '{}'
 
 /** Le dernier flux SSE ouvert, pour lui pousser des états à la main. */
 let stream: FakeEventSource | null = null
@@ -170,13 +180,14 @@ let component: Record<string, unknown> | null = null
 beforeEach(() => {
   posted = []
   postStatus = 202
+  postBody = '{}'
   stream = null
   served = catalog
   vi.stubGlobal('EventSource', FakeEventSource)
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
     if (init?.method === 'POST') {
       posted.push({ route: input, body: JSON.parse(String(init.body)) as Record<string, unknown> })
-      return new Response('{}', { status: postStatus })
+      return new Response(postBody, { status: postStatus })
     }
     // L'administration a son propre contrat : lui servir le catalogue la ferait rendre un
     // tableau de bord sur des champs absents. Ce fichier teste l'écran CLIENT ; il vérifie
@@ -898,5 +909,224 @@ describe('la tare', () => {
     typeKey('Escape')
     expect(host.querySelector('[aria-label="Tare en grammes"]')).toBeNull()
     expect(posted).toHaveLength(1)
+  })
+})
+
+describe('l’étiquette de contenant vide (ADR-067)', () => {
+  function containerButton(): HTMLButtonElement | null {
+    return host.querySelector<HTMLButtonElement>('.container-key')
+  }
+
+  function padButton(label: string): HTMLButtonElement {
+    const buttons = [
+      ...host.querySelectorAll<HTMLButtonElement>('[aria-label="Étiquette contenant"] button'),
+    ]
+    const btn = buttons.find((b) => b.textContent?.trim() === label)
+    if (btn === undefined) throw new Error(`Bouton contenant introuvable : ${label}`)
+    return btn
+  }
+
+  it('reste masqué par défaut tant que ui.container_label est faux', async () => {
+    await open()
+    expect(containerButton()).toBeNull()
+  })
+
+  it('déplie le bandeau, reste mutuellement exclusif avec TARE et envoie POST /api/v1/container-label', async () => {
+    served = seenWithContainerLabel(true)
+    await open(
+      restingState({
+        weight: { ...restingState().weight, gross_g: 178, net_g: 178, net_text: '0,178' },
+      }),
+    )
+
+    const btn = containerButton()
+    expect(btn).not.toBeNull()
+    expect(btn?.textContent).toContain('Étiquette')
+
+    btn?.click()
+    flushSync()
+
+    const pad = host.querySelector('[aria-label="Étiquette contenant"]')
+    expect(pad).not.toBeNull()
+    expect(pad?.textContent).toContain('Imprimer une étiquette pour mon contenant')
+    expect(pad?.querySelector('.grams')?.textContent).toBe('178g')
+    expect(btn?.classList.contains('active')).toBe(true)
+
+    // Ouvrir TARE referme le bandeau Étiquette.
+    host.querySelector<HTMLElement>('.tare-key')?.click()
+    flushSync()
+    expect(host.querySelector('[aria-label="Étiquette contenant"]')).toBeNull()
+    expect(host.querySelector('[aria-label="Tare en grammes"]')).not.toBeNull()
+
+    // Rouvrir Étiquette referme TARE.
+    btn?.click()
+    flushSync()
+    expect(host.querySelector('[aria-label="Tare en grammes"]')).toBeNull()
+    expect(host.querySelector('[aria-label="Étiquette contenant"]')).not.toBeNull()
+
+    padButton('Imprimer').click()
+    flushSync()
+    await vi.waitUntil(() => posted.some((p) => p.route === '/api/v1/container-label'))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    flushSync()
+
+    expect(posted).toHaveLength(1)
+    expect(posted[0]?.route).toBe('/api/v1/container-label')
+    expect(posted[0]?.body).toMatchObject({ seen_weight_g: 178 })
+    expect(String(posted[0]?.body.key)).toHaveLength(26)
+    expect(host.querySelector('[aria-label="Étiquette contenant"]')).toBeNull()
+  })
+
+  it('désactive Imprimer sur plateau vide et referme sur Annuler', async () => {
+    served = seenWithContainerLabel(true)
+    await open(
+      restingState({
+        weight: { ...restingState().weight, gross_g: 0, net_g: 0, net_text: '0,000' },
+      }),
+    )
+
+    containerButton()?.click()
+    flushSync()
+
+    expect(padButton('Imprimer').disabled).toBe(true)
+    padButton('Annuler').click()
+    flushSync()
+    expect(host.querySelector('[aria-label="Étiquette contenant"]')).toBeNull()
+    expect(posted).toHaveLength(0)
+  })
+
+  it('garde le bandeau ouvert avec un message d’alerte sur refus HTTP 200 ou erreur 503', async () => {
+    served = seenWithContainerLabel(true)
+    await open(
+      restingState({
+        weight: { ...restingState().weight, gross_g: 178, net_g: 178, net_text: '0,178' },
+      }),
+    )
+
+    containerButton()?.click()
+    flushSync()
+
+    postStatus = 200
+    postBody = JSON.stringify({
+      accepted: false,
+      message: 'Patientez un instant avant d’imprimer à nouveau.',
+    })
+    padButton('Imprimer').click()
+    await vi.waitUntil(() => host.querySelector('[role="alert"]') !== null)
+    flushSync()
+    expect(host.querySelector('[aria-label="Étiquette contenant"]')).not.toBeNull()
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+      'Patientez un instant avant d’imprimer à nouveau.',
+    )
+
+    postStatus = 503
+    postBody = '{}'
+    padButton('Imprimer').click()
+    await vi.waitUntil(
+      () =>
+        host.querySelector('[role="alert"]')?.textContent ===
+        'Impression impossible pour le moment. Réessayez.',
+    )
+    expect(host.querySelector('[aria-label="Étiquette contenant"]')).not.toBeNull()
+  })
+
+  it('désactive Imprimer pendant printing ou sur dérive idle', async () => {
+    served = seenWithContainerLabel(true)
+    await open(
+      restingState({
+        state: 'idle',
+        weight: { ...restingState().weight, gross_g: 2, net_g: 2, net_text: '0,002' },
+      }),
+    )
+
+    containerButton()?.click()
+    flushSync()
+    expect(padButton('Imprimer').disabled).toBe(true)
+
+    stream?.push(
+      restingState({
+        revision: 2,
+        state: 'printing',
+        weight: { ...restingState().weight, gross_g: 178, net_g: 178, net_text: '0,178' },
+      }),
+    )
+    flushSync()
+    expect(padButton('Imprimer').disabled).toBe(true)
+  })
+
+  it('respecte le clavier sur ContainerPad et ignore Enter quand Annuler ou admin est actif', async () => {
+    served = seenWithContainerLabel(true)
+    await open(
+      restingState({
+        weight: { ...restingState().weight, gross_g: 178, net_g: 178, net_text: '0,178' },
+      }),
+    )
+
+    containerButton()?.click()
+    flushSync()
+
+    // Enter ciblé sur Annuler ne doit pas être détourné pour imprimer.
+    const cancelEvent = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    })
+    padButton('Annuler').dispatchEvent(cancelEvent)
+    flushSync()
+    expect(cancelEvent.defaultPrevented).toBe(false)
+    expect(posted).toHaveLength(0)
+
+    // Escape referme le bandeau sans envoi.
+    typeKey('Escape')
+    expect(host.querySelector('[aria-label="Étiquette contenant"]')).toBeNull()
+    expect(posted).toHaveLength(0)
+
+    // Enter sur la fenêtre confirme l’impression.
+    containerButton()?.click()
+    flushSync()
+    typeKey('Enter')
+    await vi.waitUntil(() => posted.some((p) => p.route === '/api/v1/container-label'))
+    expect(posted).toHaveLength(1)
+
+    // Si l’écran d’administration est monté, Enter ne déclenche ni ContainerPad ni TarePad.
+    containerButton()?.click()
+    flushSync()
+    const adminSentinel = document.createElement('div')
+    adminSentinel.setAttribute('data-admin', '')
+    document.body.appendChild(adminSentinel)
+    try {
+      typeKey('Enter')
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(posted).toHaveLength(1)
+    } finally {
+      adminSentinel.remove()
+    }
+  })
+
+  it('referme ContainerPad et bascule le panneau recherche lors des mises à jour à chaud', async () => {
+    served = seenWithContainerLabel(true)
+    await open(
+      restingState({
+        weight: { ...restingState().weight, gross_g: 178, net_g: 178, net_text: '0,178' },
+      }),
+    )
+
+    // Ouvre la recherche clavier physique puis bascule touch_mode à chaud -> SearchPanel.
+    host.querySelector<HTMLElement>('.search-key')?.click()
+    flushSync()
+    expect(host.querySelector('.search-field')).not.toBeNull()
+    containerButton()?.click()
+    flushSync()
+    expect(host.querySelector('[aria-label="Étiquette contenant"]')).not.toBeNull()
+
+    served = {
+      ...catalog,
+      presentation: { ...catalog.presentation, container_label: false, touch_mode: true },
+    }
+    stream?.push(restingState({ revision: 2, presentation_digest: 'p2' }))
+    await vi.waitUntil(() => host.querySelector('.panel') !== null)
+    flushSync()
+    expect(host.querySelector('.search-field')).toBeNull()
+    expect(host.querySelector('[aria-label="Étiquette contenant"]')).toBeNull()
   })
 })

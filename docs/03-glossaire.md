@@ -181,6 +181,7 @@ mot français recouvre plusieurs concepts (ou l'inverse) ; la section
 | `PoidsSaisiValide` | `ManualWeightConfirmed` |
 | `ImpressionTerminee` | `PrintFinished` |
 | `DemandeReimpression` | `ReprintRequested` |
+| `DemandeEtiquetteContenant` | `ContainerLabelRequested` |
 | `CatalogueDisponible` | `CatalogReady` |
 | `Annuler` (événement) | `Cancel` |
 | `Acquitter` (événement IHM) | `Dismiss` |
@@ -399,7 +400,7 @@ mot français recouvre plusieurs concepts (ou l'inverse) ; la section
 | --- | --- |
 | `Etiquette.Produit` / `Mode` / `PoidsBrut` / `Tare` / `PoidsNet` / `Quantite` | `Label.Product` / `Mode` / `GrossWeight` / `Tare` / `NetWeight` / `Quantity` |
 | `Etiquette.Lignes` / `Principale` / `Reference` (lignes de tarif) | `Label.Lines` / `PrimaryLine` / `ReferenceLine` |
-| `Etiquette.CodeBarre` / `JobID` | `Label.Barcode` / `JobID` |
+| `Etiquette.CodeBarre` / `JobID` / `Contenant` | `Label.Barcode` / `JobID` / `Container` |
 | `LigneTarif.Tarif` / `PrixUnitaire` / `Montant` | `PriceLine.Tier` / `UnitPrice` / `Amount` |
 | `Tarif.Code` / `Libelle` / `Abrege` / `CoefNum` / `CoefDen` / `Ordre` | `PriceTier.Code` / `Label` / `Abbrev` / `Discount` / `Rank` |
 | `ReglesTarification.Tarifs` / `CodePrincipal` / `CodeSecondaires` / `CodeReference` / `ArrondiPrix` / `ArrondiTarif` | `PricingRules.Tiers` / `PrimaryCode` / `SecondaryCodes` / `ReferenceCode` / `AmountRounding` / `UnitPriceRounding` |
@@ -476,10 +477,10 @@ portent.
 | --- | --- |
 | La balance se déclare hors capacité (drapeau `OL` de la trame) | `Measurement.Overload` |
 | Ce que la balance déclare savoir faire | `Capabilities.Tare` / `Stability` / `Overload` |
-| Tout ce que la machine retient entre deux événements, au-delà du produit et du poids figé | `Model.State` / `Source` / `Tare` / `Units` / `Latch` / `LatchState` / `ArmedAt` / `StartedAt` / `JobID` / `IdempotencyKey` / `Diagnostics` / `FaultCode` / `LastLabel` / `LastPrintedAt` / `SucceededAt` / `Reprinted` |
+| Tout ce que la machine retient entre deux événements, au-delà du produit et du poids figé | `Model.State` / `Source` / `Tare` / `Units` / `Latch` / `LatchState` / `ArmedAt` / `StartedAt` / `JobID` / `IdempotencyKey` / `Diagnostics` / `FaultCode` / `LastLabel` / `LastPrintedAt` / `SucceededAt` / `Reprinted` / `ScaleOffline` |
 | La réponse rendue à une commande | `Ack.Accepted` / `State` / `Code` / `Message` / `JobID` · `AckEffect.Ack` / `Key` |
 | Le contenu d'un effet | `MessageEffect.Level` / `Code` / `Text` / `Duration` · `TechnicalLogEffect.Level` / `Source` / `Code` / `Message` / `Detail` · `PrintEffect.Label` / `Reprint` · `RecordEffect.Weighing` · `ApplyCatalogEffect.Catalog` / `ImportedAt` · `ArmTimerEffect.Duration` · `SoundEffect.Name` |
-| Ce qu'un événement d'IHM transporte | `ProductTapped.ProductID` / `Tare` / `Units` / `SeenWeight` / `MeasurementSeq` / `Key` · `TareConfirmed.Tare` / `Key` · `ManualWeightConfirmed.Weight` / `Key` · `ReprintRequested.JobID` / `Key` |
+| Ce qu'un événement d'IHM transporte | `ProductTapped.ProductID` / `Tare` / `Units` / `SeenWeight` / `MeasurementSeq` / `Key` · `TareConfirmed.Tare` / `Key` · `ManualWeightConfirmed.Weight` / `Key` · `ReprintRequested.JobID` / `Key` · `ContainerLabelRequested.SeenWeight` / `ManualWeight` / `Key` |
 | Ce qu'un événement de matériel transporte | `MeasurementReceived.M` · `ScaleDisconnected.Err` · `PrintFinished.JobID` / `Duration` / `Err` · `CatalogReady.Catalog` / `ImportedAt` |
 | Tout ce qu'`Evaluate` a le droit de lire | `CheckInput.ProductID` / `ProductOffered` / `ProductMinWeight` / `Mode` / `EncodesPrice` / `Gross` / `Tare` / `Quantity` / `Overload` / `Stability` / `StabilityBlocking` / `MeasurementAge` / `Expiry` / `PrimaryAmount` / `ReferenceAmount` |
 | Une réponse à « cette pesée peut-elle produire une étiquette ? » | `Diagnostic.Code` / `Message` / `Severity` / `ProductID` |
@@ -494,7 +495,7 @@ portent.
 | Ce qu'un import a à dire sur une ligne | `Finding.ImportID` / `CSVLine` / `ProductID` / `ProductName` / `Code` / `Issue` / `Message` / `Value` |
 | Une photo, une décision humaine, un contenu banni | `Image.SHA256` / `ByteCount` / `Format` / `Width` / `Height` / `SeenAt` · `LocalDecision.ProductID` / `Offered` / `MinWeightG` / `Reason` / `DecidedAt` / `DecidedBy` · `QuarantineEntry.SHA256` / `FailureCount` / `FirstFailureAt` / `LastFailureAt` / `Code` / `Reason` |
 | Les blocs de la configuration, un champ par bloc de §11.2 | `Config.Version` / `Readme` / `ModifiedAt` / `Station` / `Network` / `UI` / `Scale` / `Printer` / `Pricing` / `Barcode` / `Limits` / `Stability` / `Catalog` / `Journal` / `Admin` / `Maintenance` |
-| Le contenu de chaque bloc | `StationConfig.Number` / `Name` / `Coop` · `NetworkConfig.Listen` / `AdminOnLAN` · `UIConfig.Language` / `Sound` / `IdleTimeoutSeconds` / `ReprintWindowSeconds` / `ShowGridPrices` / `TouchMode` · `ScaleConfig.Type` / `Present` / `ManualEntryAllowed` / `DegradeAfterSeconds` / `Options` · `PrinterConfig.Type` / `Template` / `Options` · `CatalogConfig.Type` / `Options` / `Images` / `Categories` / `FallbackCategory` · `ImagesConfig.Source` / `Path` · `JournalConfig.MaxRows` / `MaxDays` / `MaxTechnical` · `AdminConfig.PasswordHash` / `RecoveryCodeHash` / `SessionMinutes` / `AttemptsPerMinute` · `MaintenanceConfig.WeeklyIntegrityCheck` / `DiskAlertMB` · `BarcodeConfig.VerifyReferenceCheckDigit` |
+| Le contenu de chaque bloc | `StationConfig.Number` / `Name` / `Coop` · `NetworkConfig.Listen` / `AdminOnLAN` · `UIConfig.Language` / `Sound` / `IdleTimeoutSeconds` / `ReprintWindowSeconds` / `ShowGridPrices` / `TouchMode` / `ContainerLabel` · `ScaleConfig.Type` / `Present` / `ManualEntryAllowed` / `DegradeAfterSeconds` / `Options` · `PrinterConfig.Type` / `Template` / `Options` · `CatalogConfig.Type` / `Options` / `Images` / `Categories` / `FallbackCategory` · `ImagesConfig.Source` / `Path` · `JournalConfig.MaxRows` / `MaxDays` / `MaxTechnical` · `AdminConfig.PasswordHash` / `RecoveryCodeHash` / `SessionMinutes` / `AttemptsPerMinute` · `MaintenanceConfig.WeeklyIntegrityCheck` / `DiskAlertMB` · `BarcodeConfig.VerifyReferenceCheckDigit` |
 | Ce qu'un binaire sait charger, et ce qu'un driver déclare | `Registries.Scales` / `Printers` / `Transports` / `CatalogSources` / `Templates` / `Paths` · `DriverDescriptor.ID` / `Label` / `Options` · `OptionSchema.Key` / `Kind` / `Required` / `Use` / `Min` / `Max` / `Values` / `Options` · `OptionUse` : `UseNone` / `UseDropDirectory` — ce que la valeur **désigne**, là où `Kind` dit quelle **forme** elle a (ADR-052) |
 | Les deux points d'injection d'une liaison série | `Options.Open` / `Clock` |
 

@@ -548,3 +548,24 @@ func TestTheStatusFrameNamesAFaultAndNeverClaimsReady(t *testing.T) {
 		})
 	}
 }
+
+// TestContainerLabelPrintsWithoutBarcode verifies that the raster printer prints
+// barcode-free container labels and refuses non-positive container weights as KindData.
+func TestContainerLabelPrintsWithoutBarcode(t *testing.T) {
+	printer, transport, _ := newPrinter(t, nil)
+	j := job(t)
+	j.Label = domain.Label{Container: true, GrossWeight: 178, NetWeight: 178, JobID: "01J-CONT"}
+
+	receipt, err := printer.Print(context.Background(), j)
+	if err != nil {
+		t.Fatalf("container Print : %v", err)
+	}
+	if receipt.Bytes <= 0 || len(transport.last(t)) == 0 {
+		t.Fatal("container print produced an empty frame")
+	}
+
+	j.Label.GrossWeight = 0
+	if _, err := printer.Print(context.Background(), j); err == nil {
+		t.Fatal("expected refusal for 0 g container label")
+	}
+}

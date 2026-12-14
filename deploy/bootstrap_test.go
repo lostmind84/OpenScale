@@ -1,7 +1,9 @@
 package deploy
 
 import (
+	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -679,5 +681,77 @@ func TestTheLinuxOneLinerIsTheSameEverywhereItIsWritten(t *testing.T) {
 	if !strings.Contains(linuxBootstrap(t), "/main/deploy/linux/"+bootstrapShell) {
 		t.Errorf("%s ne nomme pas sa propre adresse : update.sh --latest ne saurait pas où "+
 			"le retélécharger", bootstrapShell)
+	}
+}
+
+// TestTheBootstrapsDownloadAssetsThroughTheGitHubAPI checks asset download parity across
+// Linux and Windows (API URL with Accept: application/octet-stream, never
+// browser_download_url) and exercises asset_url() against real GitHub JSON (M5).
+func TestTheBootstrapsDownloadAssetsThroughTheGitHubAPI(t *testing.T) {
+	linuxCode := linuxBootstrap(t)
+	windowsCode := codeOnly(readFile(t, filepath.Join("windows", bootstrapPath)))
+	for _, entry := range []struct {
+		name, code string
+	}{
+		{bootstrapShell, linuxCode},
+		{bootstrapPath, windowsCode},
+	} {
+		if !strings.Contains(entry.code, "application/octet-stream") {
+			t.Errorf("%s ne passe pas l'en-tête Accept: application/octet-stream", entry.name)
+		}
+		if strings.Contains(entry.code, "browser_download_url") {
+			t.Errorf("%s référence encore browser_download_url", entry.name)
+		}
+	}
+
+	raw := readFile(t, filepath.Join("linux", bootstrapShell))
+	fnMatch := regexp.MustCompile(`(?s)asset_url\(\)\s*\{.*?\n\}`).FindString(raw)
+	if fnMatch == "" {
+		t.Fatalf("fonction asset_url introuvable dans %s", bootstrapShell)
+	}
+
+	pretty := readFile(t, filepath.Join("..", "internal", "update", "testdata", "releases-latest.json"))
+	compact := regexp.MustCompile(`\s+`).ReplaceAllString(pretty, "")
+	orphanIdx := strings.LastIndex(compact, `],"body":`)
+	if orphanIdx < 0 {
+		t.Fatal("fixture releases-latest.json inattendue")
+	}
+	orphanFixture := compact[:orphanIdx] + `,{"name":"orphan.zip"}` + compact[orphanIdx:]
+
+	shPath, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("sh absent")
+	}
+	runAssetURL := func(fixture, asset string) string {
+		t.Helper()
+		script := fnMatch + "\nRELEASE=$(cat)\nasset_url \"$1\"\n"
+		cmd := exec.Command(shPath, "-c", script, "sh", asset)
+		cmd.Stdin = strings.NewReader(fixture)
+		var out bytes.Buffer
+		cmd.Stdout = &out
+		cmd.Stderr = &out
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("asset_url(%q) échec : %v\n%s", asset, err, out.String())
+		}
+		return strings.TrimSpace(out.String())
+	}
+
+	const wantArchiveURL = "https://api.github.com/repos/lostmind84/OpenScale/releases/assets/301234501"
+	const wantChecksumURL = "https://api.github.com/repos/lostmind84/OpenScale/releases/assets/301234504"
+	for _, tc := range []struct {
+		name, fixture string
+	}{
+		{"pretty", pretty},
+		{"compact", compact},
+	} {
+		if got := runAssetURL(tc.fixture, "openscale-2.1.0-linux-amd64.zip"); got != wantArchiveURL {
+			t.Errorf("%s archive url = %q, want %q", tc.name, got, wantArchiveURL)
+		}
+		if got := runAssetURL(tc.fixture, "SHA256SUMS-archives.txt"); got != wantChecksumURL {
+			t.Errorf("%s checksum url = %q, want %q", tc.name, got, wantChecksumURL)
+		}
+	}
+	if got := runAssetURL(orphanFixture, "orphan.zip"); got != "" {
+		t.Errorf("orphan.zip a hérité de l'URL précédente : %q", got)
 	}
 }

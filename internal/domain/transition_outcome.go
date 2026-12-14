@@ -1,5 +1,7 @@
 package domain
 
+import "fmt"
+
 // This file holds the states a weighing ENDS in: Validating, Printing, and the four
 // the customer reads -- Succeeded, Rejected, Faulted -- plus ScaleLost, which a
 // station falls into from anywhere and serves whatever it still can.
@@ -34,6 +36,13 @@ func printing(m Model, ev Event, ctx TransitionContext) (Model, []Effect) {
 	case PrintFinished:
 		return printFinished(m, e, ctx)
 
+	case ContainerLabelRequested:
+		return m, []Effect{AckEffect{Key: e.Key, Ack: Ack{
+			Accepted: false, State: Printing,
+			Code:    "PRINTING_IN_PROGRESS",
+			Message: "Impression en cours, patientez un instant.",
+		}}}
+
 	case MeasurementReceived:
 		// The weight keeps being displayed, but the frozen one is untouchable:
 		// invariant 3 of §6.7 lives in fold, which never writes LatchedWeight.
@@ -56,6 +65,10 @@ func printFinished(m Model, ev PrintFinished, ctx TransitionContext) (Model, []E
 			Message: "Résultat d'impression arrivé hors de son cycle.",
 			Detail:  "reçu " + ev.JobID + ", attendu " + m.Label.JobID,
 		}}
+	}
+
+	if m.Label.Container {
+		return printFinishedContainer(m, ev, ctx)
 	}
 
 	duration := int(ev.Duration.Milliseconds())
@@ -101,6 +114,44 @@ func printFinished(m Model, ev PrintFinished, ctx TransitionContext) (Model, []E
 	return next, effects
 }
 
+// printFinishedContainer concludes printing of an empty-container tare label without
+// touching weighings history or overwriting the product reprint bar (ADR-067).
+func printFinishedContainer(m Model, ev PrintFinished, ctx TransitionContext) (Model, []Effect) {
+	if ev.Err != nil {
+		next := m
+		next.State, next.FaultCode = Faulted, "ERR-PRN-01"
+		return next, []Effect{
+			MessageEffect{
+				Level: LevelError, Code: "ERR-PRN-01",
+				Text: "L'imprimante ne répond pas. Prévenez un responsable.",
+			},
+			TechnicalLogEffect{
+				Level: LevelError, Source: "printer", Code: "ERR-PRN-01",
+				Message: "Impression d'étiquette contenant échouée.", Detail: ev.Err.Error(),
+			},
+		}
+	}
+	next := m
+	next.State = Succeeded
+	next.SucceededAt = ctx.Now
+	effects := []Effect{
+		TechnicalLogEffect{
+			Level: LevelInfo, Source: "printer", Code: "",
+			Message: "Étiquette de contenant imprimée.",
+			Detail:  fmt.Sprintf("%d g", m.Label.GrossWeight),
+		},
+		MessageEffect{
+			Level: LevelInfo, Code: "",
+			Text:     fmt.Sprintf("Étiquette contenant (%d g) envoyée.", m.Label.GrossWeight),
+			Duration: SuccessMessageDuration,
+		},
+	}
+	if ctx.Cfg.UI.Sound {
+		effects = append(effects, SoundEffect{Name: "ok"})
+	}
+	return next, effects
+}
+
 // succeeded serves the discreet acknowledgement in the banner. The grid stays
 // visible and nothing has to be closed (§14.3, ADR-023). Once ReweighCooldown
 // has elapsed, another tap or a tare change starts a new cycle without forcing the
@@ -116,9 +167,30 @@ func succeeded(m Model, ev Event, ctx TransitionContext) (Model, []Effect) {
 		}
 		return next, nil
 
+	case ScaleReconnected:
+		if !m.ScaleOffline {
+			return m, nil
+		}
+		next := m
+		next.ScaleOffline = false
+		next.Latch, next.LatchState = WeightLatch{}, LatchState{}
+		return next, []Effect{TechnicalLogEffect{
+			Level: LevelInfo, Source: "scale", Code: "",
+			Message: "La balance répond de nouveau.",
+		}}
+
 	case ProductTapped:
 		if !m.SucceededAt.IsZero() && ctx.Now.Sub(m.SucceededAt) < ReweighCooldown {
 			return m, nil
+		}
+		if manualOnly(ctx.Cfg) {
+			return tapWithoutScale(m, e, ctx)
+		}
+		if m.ScaleOffline {
+			if !ctx.Cfg.Scale.ManualEntryAllowed {
+				return m, nil
+			}
+			return tapWithoutScale(m, e, ctx)
 		}
 		tare := m.Tare
 		if !ctx.LastMeasurement.Timestamp.IsZero() && !emptyZone(ctx.LastMeasurement.Gross, ctx.Cfg.Limits) {
@@ -135,6 +207,9 @@ func succeeded(m Model, ev Event, ctx TransitionContext) (Model, []Effect) {
 
 	case ReprintRequested:
 		return reprint(m, e, ctx)
+
+	case ContainerLabelRequested:
+		return containerLabel(m, e, ctx)
 	}
 	return m, nil
 }
@@ -165,6 +240,9 @@ func rejected(m Model, ev Event, ctx TransitionContext) (Model, []Effect) {
 
 	case ReprintRequested:
 		return reprint(m, e, ctx)
+
+	case ContainerLabelRequested:
+		return containerLabel(m, e, ctx)
 	}
 	return m, nil
 }
@@ -183,6 +261,7 @@ func scaleLost(m Model, ev Event, ctx TransitionContext) (Model, []Effect) {
 	switch e := ev.(type) {
 	case ScaleReconnected:
 		next := m.clear(Idle)
+		next.ScaleOffline = false
 		// A weight measured before the outage must not be able to latch after it,
 		// and intervals measured across it describe the outage, not the cadence.
 		next.Latch, next.LatchState = WeightLatch{}, LatchState{}
@@ -224,6 +303,9 @@ func scaleLost(m Model, ev Event, ctx TransitionContext) (Model, []Effect) {
 			return m, nil
 		}
 		return tapWithoutScale(m, e, ctx)
+
+	case ContainerLabelRequested:
+		return containerLabel(m, e, ctx)
 	}
 	return m, nil
 }

@@ -11,6 +11,7 @@
 package domain
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -195,6 +196,10 @@ func TestTransitionEmitsPrintEffectOnlyFromValidatingOrAReprint(t *testing.T) {
 			validations++
 			switch ev.(type) {
 			case ProductTapped, MeasurementReceived, ManualWeightConfirmed, Tick:
+			case ContainerLabelRequested:
+				if !print.Label.Container {
+					t.Errorf("(%s, %T) emitted a non-container label", seed.State, ev)
+				}
 			default:
 				t.Errorf("(%s, %T) emitted a first label outside a validating trigger",
 					seed.State, ev)
@@ -353,6 +358,174 @@ func TestTransitionReweighFromSucceededWithoutLiftingTheBag(t *testing.T) {
 	r.at(500 * time.Millisecond).send(TareTapped{})
 	if r.m.State != EnteringTare {
 		t.Fatalf("TareTapped from Succeeded reached %s, want entering_tare", r.m.State)
+	}
+}
+
+// TestTransitionContainerLabelCoversRefusalsAndHappyPath exercises ADR-067 container
+// label printing: disabled refusal, light 6-9g containers, ignoring active tare,
+// keeping LastLabel untouched, skipping RecordEffect, cooldown, and print errors.
+func TestTransitionContainerLabelCoversRefusalsAndHappyPath(t *testing.T) {
+	// 1. Disabled by default: refused cleanly without side effect.
+	disabled := newRun(t)
+	disabled.at(0).measure(178, Stable)
+	effects := disabled.at(400 * time.Millisecond).send(ContainerLabelRequested{SeenWeight: 178, Key: "01J-OFF"})
+	if countEffect[PrintEffect](effects) != 0 {
+		t.Fatal("disabled container_label emitted a PrintEffect")
+	}
+	ack, ok := findEffect[AckEffect](effects)
+	if !ok || ack.Ack.Accepted || ack.Ack.Code != "CONTAINER_LABEL_DISABLED" {
+		t.Fatalf("disabled ack = %+v", ack)
+	}
+
+	// 2. Enabled: first produce a regular product label so LastLabel is populated.
+	r := newRun(t)
+	r.ctx.Cfg.UI.ContainerLabel = true
+	r.at(0).send(TareTapped{})
+	r.at(50 * time.Millisecond).send(TareConfirmed{Tare: 40})
+	r.at(100*time.Millisecond).measure(1236, Stable)
+	firstEffects := r.at(200*time.Millisecond).tap("894", "01J-PROD")
+	prodPrint, _ := findEffect[PrintEffect](firstEffects)
+	r.at(230 * time.Millisecond).send(PrintFinished{JobID: prodPrint.Label.JobID})
+	savedLastLabel := r.m.LastLabel
+	savedLastPrinted := r.m.LastPrintedAt
+
+	// Lift bag then place a light 7g container (< product MinWeight 10g, > EmptyMax 5g)
+	// while an active tare of 50g is configured: container label prints gross 7g!
+	r.at(400*time.Millisecond).measure(0, Stable)
+	r.at(500 * time.Millisecond).send(TareTapped{})
+	r.at(600 * time.Millisecond).send(TareConfirmed{Tare: 50})
+	r.at(700*time.Millisecond).measure(7, Stable)
+	cEffects := r.at(800 * time.Millisecond).send(ContainerLabelRequested{SeenWeight: 7, Key: "01J-CONT-1"})
+	cPrint, ok := findEffect[PrintEffect](cEffects)
+	if !ok {
+		t.Fatalf("light 7g container emitted no PrintEffect: state=%s effects=%#v", r.m.State, cEffects)
+	}
+	if !cPrint.Label.Container || cPrint.Label.GrossWeight != 7 || cPrint.Label.Barcode != "" || len(cPrint.Label.Lines) != 0 {
+		t.Fatalf("container label = %+v", cPrint.Label)
+	}
+
+	finEffects := r.at(850 * time.Millisecond).send(PrintFinished{JobID: cPrint.Label.JobID})
+	if r.m.State != Succeeded {
+		t.Fatalf("state after container finish = %s, want succeeded", r.m.State)
+	}
+	if r.m.Tare != 0 {
+		t.Fatalf("tare after container finish = %d, want 0 (cleared for next cycle)", r.m.Tare)
+	}
+	if countEffect[RecordEffect](finEffects) != 0 {
+		t.Fatal("container print emitted RecordEffect, would violate weighings FK")
+	}
+	if r.m.LastLabel != savedLastLabel || !r.m.LastPrintedAt.Equal(savedLastPrinted) {
+		t.Error("container label overwrote product reprint state")
+	}
+
+	// 3. ReweighCooldown emits REWEIGH_COOLDOWN + MessageEffect, accepts after 1.5s,
+	//    and a request while Printing returns PRINTING_IN_PROGRESS without clobbering banner.
+	r.at(1500*time.Millisecond).measure(178, Stable)
+	earlyEffects := r.at(1600 * time.Millisecond).send(ContainerLabelRequested{SeenWeight: 178, Key: "01J-EARLY"})
+	earlyAck, ok := findEffect[AckEffect](earlyEffects)
+	if !ok || earlyAck.Ack.Accepted || earlyAck.Ack.Code != "REWEIGH_COOLDOWN" {
+		t.Fatalf("early container request = %+v, want REWEIGH_COOLDOWN", earlyAck)
+	}
+	if earlyMsg, ok := findEffect[MessageEffect](earlyEffects); !ok || earlyMsg.Code != "REWEIGH_COOLDOWN" {
+		t.Fatalf("early container request emitted no MessageEffect: %#v", earlyEffects)
+	}
+	lateEffects := r.at(2400 * time.Millisecond).send(ContainerLabelRequested{SeenWeight: 178, Key: "01J-CONT-2"})
+	latePrint, ok := findEffect[PrintEffect](lateEffects)
+	if !ok || latePrint.Label.GrossWeight != 178 {
+		t.Fatalf("post-cooldown container = %#v", lateEffects)
+	}
+	duringEffects := r.at(2450 * time.Millisecond).send(ContainerLabelRequested{SeenWeight: 178, Key: "01J-BUSY"})
+	duringAck, ok := findEffect[AckEffect](duringEffects)
+	if !ok || duringAck.Ack.Accepted || duringAck.Ack.Code != "PRINTING_IN_PROGRESS" {
+		t.Fatalf("during-printing container ack = %+v, want PRINTING_IN_PROGRESS", duringAck)
+	}
+	if countEffect[MessageEffect](duringEffects) != 0 {
+		t.Fatalf("during-printing refusal should not overwrite banner: %#v", duringEffects)
+	}
+
+	// 4. Print error on container goes to Faulted without emitting RecordEffect.
+	errEffects := r.at(2500 * time.Millisecond).send(PrintFinished{JobID: latePrint.Label.JobID, Err: errors.New("printer offline")})
+	if r.m.State != Faulted {
+		t.Fatalf("state on container print error = %s, want faulted", r.m.State)
+	}
+	if countEffect[RecordEffect](errEffects) != 0 {
+		t.Fatal("container print failure emitted RecordEffect")
+	}
+
+	// 5. Empty scale refusal.
+	empty := newRun(t)
+	empty.ctx.Cfg.UI.ContainerLabel = true
+	empty.at(0).measure(3, Stable)
+	eEffects := empty.at(100 * time.Millisecond).send(ContainerLabelRequested{SeenWeight: 3, Key: "01J-EMPTY"})
+	eAck, ok := findEffect[AckEffect](eEffects)
+	if !ok || eAck.Ack.Accepted || eAck.Ack.Code != CodeScaleEmpty {
+		t.Fatalf("empty container ack = %+v, want SCALE_EMPTY", eAck)
+	}
+
+	// 6. SeenWeight mismatch refusal.
+	moved := newRun(t)
+	moved.ctx.Cfg.UI.ContainerLabel = true
+	moved.at(0).measure(178, Stable)
+	mEffects := moved.at(100 * time.Millisecond).send(ContainerLabelRequested{SeenWeight: 90, Key: "01J-MOVED"})
+	mAck, ok := findEffect[AckEffect](mEffects)
+	if !ok || mAck.Ack.Accepted || mAck.Ack.Code != "WEIGHT_CHANGED" {
+		t.Fatalf("changed weight ack = %+v, want WEIGHT_CHANGED", mAck)
+	}
+}
+
+// TestTransitionScaleLostManualReweighAndSecondContainerLabelFromSucceeded verifies
+// that an outage remembered via ScaleOffline allows consecutive manual container prints
+// and manual product re-weighing directly from Succeeded until ScaleReconnected.
+func TestTransitionScaleLostManualReweighAndSecondContainerLabelFromSucceeded(t *testing.T) {
+	r := newRun(t)
+	r.ctx.Cfg.UI.ContainerLabel = true
+	r.ctx.Cfg.Scale.ManualEntryAllowed = true
+	r.at(0).measure(1236, Stable)
+	r.at(100 * time.Millisecond).send(ScaleDisconnected{Err: errors.New("COM8: offline")})
+	if r.m.State != ScaleLost || !r.m.ScaleOffline {
+		t.Fatalf("after disconnect: state=%s offline=%v", r.m.State, r.m.ScaleOffline)
+	}
+
+	// First manual container label moves to Printing -> Succeeded while preserving ScaleOffline.
+	firstEffects := r.at(200 * time.Millisecond).send(ContainerLabelRequested{ManualWeight: 178, Key: "01J-MAN-1"})
+	firstPrint, ok := findEffect[PrintEffect](firstEffects)
+	if !ok || firstPrint.Label.GrossWeight != 178 {
+		t.Fatalf("first manual container = %#v", firstEffects)
+	}
+	r.at(250 * time.Millisecond).send(PrintFinished{JobID: firstPrint.Label.JobID})
+	if r.m.State != Succeeded || !r.m.ScaleOffline {
+		t.Fatalf("after first finish: state=%s offline=%v", r.m.State, r.m.ScaleOffline)
+	}
+
+	// Simulate stale pre-outage LastMeasurement lingering in context (MeasurementAge > Expiry):
+	// a 2nd manual container label after ReweighCooldown must still succeed.
+	r.ctx.MeasurementAge = 10 * time.Second
+	secondEffects := r.at(2 * time.Second).send(ContainerLabelRequested{ManualWeight: 250, Key: "01J-MAN-2"})
+	secondPrint, ok := findEffect[PrintEffect](secondEffects)
+	if !ok || secondPrint.Label.GrossWeight != 250 {
+		t.Fatalf("second manual container from Succeeded failed: state=%s effects=%#v", r.m.State, secondEffects)
+	}
+	r.at(2050 * time.Millisecond).send(PrintFinished{JobID: secondPrint.Label.JobID})
+
+	// Manual product re-weigh directly from Succeeded enters EnteringWeight rather than
+	// failing MEASUREMENT_EXPIRED or arming a missing scale.
+	r.at(4*time.Second).tap("894", "01J-MAN-PROD")
+	if r.m.State != EnteringWeight {
+		t.Fatalf("product tap from Succeeded while ScaleOffline reached %s, want entering_weight", r.m.State)
+	}
+	r.at(4050 * time.Millisecond).send(ManualWeightConfirmed{Weight: 900, Key: "01J-MAN-W"})
+	r.at(4100 * time.Millisecond).send(PrintFinished{JobID: "01J-MAN-W"})
+	if r.m.State != Succeeded || !r.m.ScaleOffline {
+		t.Fatalf("after manual product finish: state=%s offline=%v", r.m.State, r.m.ScaleOffline)
+	}
+
+	// Reconnecting while in Succeeded clears ScaleOffline and logs recovery.
+	recEffects := r.at(5 * time.Second).send(ScaleReconnected{})
+	if r.m.ScaleOffline {
+		t.Fatal("ScaleReconnected in Succeeded did not clear ScaleOffline")
+	}
+	if _, ok := findEffect[TechnicalLogEffect](recEffects); !ok {
+		t.Fatal("ScaleReconnected in Succeeded emitted no TechnicalLogEffect")
 	}
 }
 

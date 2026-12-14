@@ -266,3 +266,216 @@ func TestLeavingSucceededClearsSuccessBanner(t *testing.T) {
 		t.Fatalf("stale success banner survived transition out of Succeeded: %+v", after.Message)
 	}
 }
+
+// TestHubContainerLabelPrintsWithoutWritingJournalOrClobberingReprint ensures an
+// enabled station prints a 1-copy container label, logs technically, leaves weighings
+// untouched, and preserves the prior product reprint bar.
+func TestHubContainerLabelPrintsWithoutWritingJournalOrClobberingReprint(t *testing.T) {
+	b := newBench(t)
+	cfg := b.hub.Config()
+	cfg.UI.ContainerLabel = true
+	if _, err := b.station.Reload(ReloadRequest{Next: cfg}); err != nil {
+		t.Fatalf("Reload : %v", err)
+	}
+
+	b.feed(1236, 1)
+	b.tap("prod-1", 1236)
+	b.awaitPrint()
+	b.awaitJournal()
+	b.tick()
+	beforeLast := b.hub.State().LastLabel
+
+	b.feed(0, 2)
+	b.feed(178, 3)
+	ack, err := b.hub.Submit(context.Background(), domain.ContainerLabelRequested{
+		SeenWeight: 178, Key: "cont-1",
+	}, "cont-1")
+	if err != nil || !ack.Accepted {
+		t.Fatalf("container submit = %+v (err=%v)", ack, err)
+	}
+	b.awaitPrint()
+	awaitCondition(t, func() bool {
+		b.tick()
+		return b.hub.State().State == domain.Succeeded
+	}, "la station n'est pas revenue à Succeeded après l'impression du contenant")
+
+	jobs := b.printer.Jobs()
+	if len(jobs) != 2 || !jobs[1].Label.Container || jobs[1].Label.GrossWeight != 178 || jobs[1].Copies != 1 {
+		t.Fatalf("container job = %+v", jobs)
+	}
+	if b.journal.count() != 1 {
+		t.Fatalf("weighings count = %d, want 1 (container label must not write weighings)", b.journal.count())
+	}
+	after := b.hub.State()
+	if after.LastLabel == nil || beforeLast == nil || after.LastLabel.JobID != beforeLast.JobID {
+		t.Fatalf("reprint LastLabel changed from %+v to %+v", beforeLast, after.LastLabel)
+	}
+}
+
+// TestEnteringPrintingOrTareClearsStaleRefusalWarning ensures a warning banner left
+// on WeightPresent/WeightStable (e.g. WEIGHT_CHANGED) is cleared as soon as the
+// station moves into Printing or EnteringTare (I2).
+func TestEnteringPrintingOrTareClearsStaleRefusalWarning(t *testing.T) {
+	b := newBench(t, func(o *benchOptions) {
+		o.config = func(c *domain.Config) {
+			c.UI.ContainerLabel = true
+		}
+	})
+	b.feed(178, 2)
+
+	// Trigger a container WEIGHT_CHANGED warning that stays on WeightStable.
+	ack, err := b.hub.Submit(context.Background(), domain.ContainerLabelRequested{
+		SeenWeight: 50, Key: "cont-moved",
+	}, "cont-moved")
+	if err != nil || ack.Accepted {
+		t.Fatalf("moved submit = %+v (err=%v), want refused", ack, err)
+	}
+	b.tick()
+	if msg := b.hub.State().Message; msg == nil || msg.Code != "WEIGHT_CHANGED" {
+		t.Fatalf("expected WEIGHT_CHANGED banner, got %+v", msg)
+	}
+
+	// Entering Printing must clear that stale warning immediately while printing runs.
+	b.printer.Hang()
+	ack, err = b.hub.Submit(context.Background(), domain.ContainerLabelRequested{
+		SeenWeight: 178, Key: "cont-ok",
+	}, "cont-ok")
+	if err != nil || !ack.Accepted {
+		b.printer.Release()
+		t.Fatalf("valid container submit = %+v (err=%v)", ack, err)
+	}
+	awaitCondition(t, func() bool { return b.printer.Held() == 1 }, "le job d'impression contenant n'a pas atteint l'imprimante")
+	b.tick()
+	printingState := b.hub.State()
+	if printingState.State != domain.Printing {
+		b.printer.Release()
+		t.Fatalf("state = %s, want printing", printingState.State)
+	}
+	if printingState.Message != nil {
+		b.printer.Release()
+		t.Fatalf("stale warning banner survived entry into Printing: %+v", printingState.Message)
+	}
+	b.printer.Release()
+	b.awaitPrint()
+	awaitCondition(t, func() bool {
+		b.tick()
+		return b.hub.State().State == domain.Succeeded
+	}, "la station n'est pas passée en Succeeded")
+
+	// Start a fresh weighing refusal in WeightStable and open Tare: EnteringTare clears it too.
+	b.feed(0, 2)
+	b.feed(178, 2)
+	ack, err = b.hub.Submit(context.Background(), domain.ContainerLabelRequested{
+		SeenWeight: 50, Key: "cont-moved-2",
+	}, "cont-moved-2")
+	if err != nil || ack.Accepted {
+		t.Fatalf("second moved submit = %+v (err=%v)", ack, err)
+	}
+	b.tick()
+	if msg := b.hub.State().Message; msg == nil {
+		t.Fatal("expected warning banner before TareTapped")
+	}
+	if _, err := b.hub.Submit(context.Background(), domain.TareTapped{}, ""); err != nil {
+		t.Fatalf("TareTapped : %v", err)
+	}
+	b.tick()
+	afterTare := b.hub.State()
+	if afterTare.State != domain.EnteringTare || afterTare.Message != nil {
+		t.Fatalf("after TareTapped: state=%s message=%+v, want entering_tare with nil message",
+			afterTare.State, afterTare.Message)
+	}
+}
+
+// TestContainerLabelInteractionDefersPendingCatalogSwap verifies that submitting
+// ContainerLabelRequested refreshes lastInteraction even when the state stays Idle (I3).
+func TestContainerLabelInteractionDefersPendingCatalogSwap(t *testing.T) {
+	b := newBench(t, func(o *benchOptions) {
+		o.config = func(c *domain.Config) {
+			c.UI.ContainerLabel = true
+		}
+	})
+	initial := b.hub.Catalog()
+	next := twoProductCatalog()
+
+	// Bring weight on and off the plate so lastInteraction is anchored to current time,
+	// with the pending catalog waiting while the customer finishes using the scale.
+	b.push(1236, domain.Stable)
+	b.tick()
+	if err := b.hub.PushCatalog(context.Background(), &CatalogBatch{Catalog: next}); err != nil {
+		t.Fatalf("PushCatalog : %v", err)
+	}
+	b.push(0, domain.Stable)
+	b.tick()
+	b.advance(domain.MaxSwitchIdle - time.Second)
+	if b.hub.Catalog() != initial {
+		t.Fatal("le catalogue a basculé avant MaxSwitchIdle")
+	}
+
+	// Refused request on empty scale keeps state Idle, but must postpone the swap.
+	ack, err := b.hub.Submit(context.Background(), domain.ContainerLabelRequested{
+		SeenWeight: 0, Key: "cont-idle-refused",
+	}, "cont-idle-refused")
+	if err != nil || ack.Accepted {
+		t.Fatalf("submit = %+v (err=%v)", ack, err)
+	}
+	b.advance(2 * time.Second)
+	if b.hub.Catalog() != initial {
+		t.Fatal("le catalogue a basculé alors que ContainerLabelRequested venait d'interagir")
+	}
+
+	b.advance(domain.MaxSwitchIdle)
+	awaitCondition(t, func() bool { return b.hub.Catalog() == next },
+		"le catalogue n'a pas basculé après expiration du délai d'inactivité")
+}
+
+// TestScaleLostManualContainerLabelKeepsScaleDisconnectedAndAllowsSecondPrint ensures
+// that during an outage with manual entry enabled, scaleHealth stays disconnected across
+// Succeeded and allows a second manual container print until reconnection (I5).
+func TestScaleLostManualContainerLabelKeepsScaleDisconnectedAndAllowsSecondPrint(t *testing.T) {
+	b := newBench(t, func(o *benchOptions) {
+		o.config = func(c *domain.Config) {
+			c.UI.ContainerLabel = true
+			c.Scale.ManualEntryAllowed = true
+		}
+	})
+	b.feed(1236, 2)
+	b.disconnect(errors.New("COM8: offline"))
+	awaitCondition(t, func() bool {
+		b.tick()
+		return b.hub.State().State == domain.ScaleLost
+	}, "la station n'est pas passée en ScaleLost")
+
+	ack, err := b.hub.Submit(context.Background(), domain.ContainerLabelRequested{
+		ManualWeight: 178, Key: "cont-man-1",
+	}, "cont-man-1")
+	if err != nil || !ack.Accepted {
+		t.Fatalf("first manual container submit = %+v (err=%v)", ack, err)
+	}
+	b.awaitPrint()
+	awaitCondition(t, func() bool {
+		b.tick()
+		return b.hub.State().State == domain.Succeeded
+	}, "la station n'est pas passée en Succeeded après la 1re étiquette manuelle")
+	if b.hub.State().Scale.Connected {
+		t.Fatal("scale.connected est repassé à true pendant la coupure balance")
+	}
+
+	b.advance(domain.ReweighCooldown + 100*time.Millisecond)
+	ack2, err := b.hub.Submit(context.Background(), domain.ContainerLabelRequested{
+		ManualWeight: 250, Key: "cont-man-2",
+	}, "cont-man-2")
+	if err != nil || !ack2.Accepted {
+		t.Fatalf("second manual container submit = %+v (err=%v)", ack2, err)
+	}
+	b.awaitPrint()
+	awaitCondition(t, func() bool {
+		b.tick()
+		return b.hub.State().State == domain.Succeeded
+	}, "la station n'est pas passée en Succeeded après la 2e étiquette manuelle")
+
+	b.reconnect()
+	awaitCondition(t, func() bool {
+		b.tick()
+		return b.hub.State().Scale.Connected
+	}, "scale.connected n'est pas repassé à true après reconnexion")
+}

@@ -266,7 +266,13 @@ func (p *Printer) Print(ctx context.Context, job ports.PrintJob) (ports.PrintRec
 // there: an unusable reference is a product to fix in Odoo, and §8.5 classifies a failure by
 // the action expected of a human.
 func (p *Printer) compose(job ports.PrintJob) (*image.Gray, error) {
-	if _, err := domain.ParseEAN13(string(job.Label.Barcode)); err != nil {
+	if job.Label.Container {
+		if job.Label.GrossWeight <= 0 {
+			return nil, &ports.PrintError{Kind: ports.KindData, Op: "preview.Print",
+				Message: fmt.Sprintf("poids de contenant invalide (%d g) : le poids brut doit être positif",
+					job.Label.GrossWeight)}
+		}
+	} else if _, err := domain.ParseEAN13(string(job.Label.Barcode)); err != nil {
 		return nil, &ports.PrintError{Kind: ports.KindData, Op: "preview.Print", Err: err,
 			Message: fmt.Sprintf("le code-barres %q de ce produit est inutilisable : %v",
 				string(job.Label.Barcode), err)}

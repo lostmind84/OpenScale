@@ -852,3 +852,20 @@ describe('le mode écran tactile (ui.touch_mode)', () => {
     expect(calls.some((call) => call.method === 'PUT')).toBe(false)
   })
 })
+
+describe('l’étiquette de contenant vide (ui.container_label)', () => {
+  it('reflète la configuration et bascule dans le brouillon sans enregistrer tout seul', async () => {
+    servedConfig = { ...configWithPort('COM8'), ui: { container_label: false } }
+    const { draft } = await open()
+
+    const toggle = host.querySelector<HTMLInputElement>('[data-flag="ui.container_label"] input')
+    expect(toggle, 'aucun interrupteur pour ui.container_label').not.toBeNull()
+    expect(toggle?.checked).toBe(false)
+
+    toggle?.click()
+    flushSync()
+
+    expect(draft.flag('ui.container_label')).toBe(true)
+    expect(calls.some((call) => call.method === 'PUT')).toBe(false)
+  })
+})

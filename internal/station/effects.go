@@ -62,11 +62,15 @@ func (h *Hub) execute(ef domain.Effect, now time.Time) domain.Event {
 // failure the machine already knows how to answer.
 func (h *Hub) print(e domain.PrintEffect) domain.Event {
 	cfg := h.cfg.Load()
+	count := copies(cfg)
+	if e.Label.Container {
+		count = 1
+	}
 	j := job{
 		Label:    e.Label,
 		Template: h.template(cfg),
 		Locale:   cfg.UI.Language,
-		Copies:   copies(cfg),
+		Copies:   count,
 		Reprint:  e.Reprint,
 	}
 	select {

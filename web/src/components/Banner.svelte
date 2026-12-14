@@ -17,12 +17,26 @@
     showWeight: boolean
     /** French line about the link — « Reconnexion… », « Poids indisponible ». */
     linkBanner: string
-    /** True while the pad below is open: the key shows where the customer is. */
+    /** True while the tare pad below is open: the key shows where the customer is. */
     taring?: boolean
+    /** True when ui.container_label enables the empty-container sticker button. */
+    containerLabelEnabled?: boolean
+    /** True while the container confirmation bar below is open. */
+    labelingContainer?: boolean
     ontare: () => void
+    oncontainer?: () => void
   }
 
-  const { snapshot, showWeight, linkBanner, taring = false, ontare }: Props = $props()
+  const {
+    snapshot,
+    showWeight,
+    linkBanner,
+    taring = false,
+    containerLabelEnabled = false,
+    labelingContainer = false,
+    ontare,
+    oncontainer,
+  }: Props = $props()
 
   /**
    * The instruction, which is the only thing most customers ever read.
@@ -96,6 +110,18 @@
   <p class="instruction" class:warn={level === 'warn'} class:error={level === 'error'}>
     {instruction}
   </p>
+
+  {#if containerLabelEnabled}
+    <button
+      type="button"
+      class="container-key touch-target"
+      class:active={labelingContainer}
+      onclick={() => oncontainer?.()}
+    >
+      <Icon name="label" size="1.4em" />
+      <span>Étiquette</span>
+    </button>
+  {/if}
 
   <button type="button" class="tare-key touch-target" class:active={taring} onclick={ontare}>
     <Icon name="tare" size="1.4em" />
@@ -221,7 +247,8 @@
    * minimum tactile. Le dessin monte à 1,4 fois le corps du texte pour la même
    * raison : ce qu'on reconnaît de loin est la forme du bocal, pas le mot.
    */
-  .tare-key {
+  .tare-key,
+  .container-key {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -242,7 +269,8 @@
       transform var(--tap) var(--ease);
   }
 
-  .tare-key.active {
+  .tare-key.active,
+  .container-key.active {
     border-color: var(--ready);
     background: var(--ready-wash);
   }

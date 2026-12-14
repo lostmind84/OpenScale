@@ -128,6 +128,9 @@ func (r *Rasterizer) Rasterize(g *domain.Template, label domain.Label, loc domai
 		return nil, fmt.Errorf("printing: Rasterize: média de %d × %d dots : "+
 			"une étiquette a une surface", width, height)
 	}
+	if label.Container {
+		return r.rasterizeContainer(g, label, width, height)
+	}
 
 	w, known := wordsFor(loc)
 	if !known {

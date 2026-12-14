@@ -254,6 +254,10 @@ type UIConfig struct {
 	// built-in AZERTY search keyboard on the client screen (ADR-066). Default false
 	// preserves mouse and physical-keyboard stations unchanged.
 	TouchMode bool `json:"touch_mode"`
+	// ContainerLabel enables the dedicated empty-container tare label button next to
+	// TARE on the client banner (issue #88, ADR-067). Default false keeps the banner
+	// single-button unless enabled for a cooperative that labels empty jars/bags.
+	ContainerLabel bool `json:"container_label"`
 }
 
 // ScaleConfig is the weighing device of this station.

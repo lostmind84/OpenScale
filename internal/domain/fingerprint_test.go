@@ -79,8 +79,9 @@ func TestFingerprintChangesWhenASharedValueChanges(t *testing.T) {
 		// internal/web caches the served catalog bytes on this digest (catalogBytes):
 		// a raised threshold that left the eight characters alone would keep serving
 		// a category bar built for the old one until an unrelated change flushed it.
-		"le seuil de puce des catégories": func(c *Config) { c.UI.MinProductsForChip = 7 },
-		"le mode écran tactile activé":    func(c *Config) { c.UI.TouchMode = true },
+		"le seuil de puce des catégories":  func(c *Config) { c.UI.MinProductsForChip = 7 },
+		"le mode écran tactile activé":     func(c *Config) { c.UI.TouchMode = true },
+		"l'étiquette de contenant activée": func(c *Config) { c.UI.ContainerLabel = true },
 	} {
 		t.Run(name, func(t *testing.T) {
 			diverging := loadDelivered(t)

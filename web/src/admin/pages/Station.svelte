@@ -414,6 +414,13 @@
       on={draft.flag('ui.touch_mode')}
       onchange={(on) => draft.set('ui.touch_mode', on)}
     />
+    <Toggle
+      path="ui.container_label"
+      label="Étiquette de contenant vide"
+      hint="Coché, un bouton « Étiquette » apparaît à côté de TARE pour imprimer le poids brut d’un contenant vide, sans code-barres ni prix. Laissez décoché sur les postes qui n’étiquettent pas les contenants."
+      on={draft.flag('ui.container_label')}
+      onchange={(on) => draft.set('ui.container_label', on)}
+    />
     <dl class="identity">
       <dt>Empreinte de la configuration en service</dt>
       <dd data-fingerprint>{health.config_fingerprint}</dd>

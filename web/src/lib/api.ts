@@ -26,6 +26,38 @@ export async function tare(tareG: number): Promise<void> {
   await post('/api/v1/tare', { tare_g: tareG })
 }
 
+/** Result of a state-changing command whose HTTP reply reports acceptance and any message. */
+export interface CommandResult {
+  accepted: boolean
+  message: string
+}
+
+/** Requests a barcode-free empty-container label carrying the live gross weight (§14.5). */
+export async function containerLabel(request: {
+  seen_weight_g: number
+  key: string
+}): Promise<CommandResult> {
+  const response = await fetch('/api/v1/container-label', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(request),
+  })
+  let message = ''
+  try {
+    const data = (await response.json()) as { message?: unknown }
+    if (typeof data.message === 'string') message = data.message
+  } catch {
+    /* Non-JSON error bodies fall back to the generic French message below. */
+  }
+  if (!response.ok) {
+    return {
+      accepted: false,
+      message: message !== '' ? message : 'Impression impossible pour le moment. Réessayez.',
+    }
+  }
+  return { accepted: response.status === 202, message }
+}
+
 /** Asks for the last label again, inside the reprint window (§8.5). */
 export async function reprint(jobID: string, key: string): Promise<void> {
   await post('/api/v1/reprint', { job_id: jobID, key })

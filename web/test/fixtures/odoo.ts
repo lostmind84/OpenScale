@@ -180,6 +180,8 @@ export function catalogOf(rows: QualifiedRow[], revision = '"fixture"'): Catalog
       min_products_for_chip: MIN_PRODUCTS_FOR_CHIP,
       // Mode souris/clavier par défaut : `tap.test.ts` et les cas tactiles l'activent explicitement.
       touch_mode: false,
+      // Bouton contenant vide désactivé par défaut : `screen.test.ts` l'active explicitement.
+      container_label: false,
     },
   }
 }

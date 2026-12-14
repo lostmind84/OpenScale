@@ -133,6 +133,9 @@ type catalogPresentationDTO struct {
 	// built-in AZERTY search keyboard on the client screen (ADR-066). Stated here and
 	// applied by the client screen so toggling it in administration reloads hot.
 	TouchMode bool `json:"touch_mode"`
+	// ContainerLabel enables the dedicated button and confirmation bar for printing an
+	// empty-container tare label without a barcode (issue #88, ADR-067).
+	ContainerLabel bool `json:"container_label"`
 }
 
 // presentationOf carries the screen settings of one configuration.
@@ -150,6 +153,7 @@ func presentationOf(ui domain.UIConfig) catalogPresentationDTO {
 		GridColumns:          ui.GridColumns,
 		MinProductsForChip:   ui.MinProductsForChip,
 		TouchMode:            ui.TouchMode,
+		ContainerLabel:       ui.ContainerLabel,
 	}
 }
 

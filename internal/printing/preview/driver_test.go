@@ -274,3 +274,23 @@ func filesWithSuffix(t *testing.T, dir, suffix string) []string {
 	}
 	return matches
 }
+
+// TestPreviewWritesContainerLabelWithoutBarcode ensures the preview driver writes a
+// PNG and PDF for barcode-free empty-container labels.
+func TestPreviewWritesContainerLabelWithoutBarcode(t *testing.T) {
+	dir := t.TempDir()
+	printer := newPreview(t, dir)
+	defer printer.Close()
+
+	receipt, err := printer.Print(context.Background(), ports.PrintJob{
+		Label:    domain.Label{Container: true, GrossWeight: 178, NetWeight: 178, JobID: "01J-CONT"},
+		Template: domain.NeutralSingleTemplate(),
+		Locale:   string(domain.LocaleFrench),
+	})
+	if err != nil || receipt.Bytes <= 0 {
+		t.Fatalf("preview container Print = %+v (err=%v)", receipt, err)
+	}
+	if len(filesWithSuffix(t, dir, ".png")) != 1 || len(filesWithSuffix(t, dir, ".pdf")) != 1 {
+		t.Fatalf("expected 1 PNG and 1 PDF in %s", dir)
+	}
+}
