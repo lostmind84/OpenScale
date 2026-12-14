@@ -1,0 +1,1 @@
+import"./app-CGYXnOKk.js";import{t as e}from"./mount-V_xoyl6b.js";e(document.getElementById(`app`));
