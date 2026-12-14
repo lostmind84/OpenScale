@@ -16,9 +16,9 @@ export async function fetchCatalog(): Promise<Catalog> {
   return (await response.json()) as Catalog
 }
 
-/** Submits one tap. The key makes a repeat harmless (§4). */
-export async function weigh(request: WeighRequest): Promise<void> {
-  await post('/api/v1/weigh', request)
+/** Submits one tap. Returns `true` if accepted (HTTP 202) or `false` on refusal (HTTP 200). */
+export async function weigh(request: WeighRequest): Promise<boolean> {
+  return post('/api/v1/weigh', request)
 }
 
 /** Sets or clears the active tare in grams on the station (§14.5). */
@@ -81,12 +81,13 @@ export function reportLayoutNotice(message: string): void {
   })
 }
 
-/** Posts a JSON body and refuses anything that is not accepted. */
-async function post(route: string, body: unknown): Promise<void> {
+/** Posts a JSON body, refuses non-2xx responses, and reports whether HTTP 202 accepted it. */
+async function post(route: string, body: unknown): Promise<boolean> {
   const response = await fetch(route, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   })
   if (!response.ok) throw new Error(`POST ${route}: ${response.status}`)
+  return response.status === 202
 }

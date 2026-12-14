@@ -74,6 +74,10 @@ func NeutralProfile() Config {
 			// profile is read as the documentation of what a factory station does, and
 			// a field left to its zero value documents nothing.
 			MinProductsForChip: DefaultMinProductsForChip,
+			// Written out rather than left to the zero value: touchscreen mode is a
+			// station choice, and stations without a touchscreen stay in mouse +
+			// physical-keyboard mode by default (ADR-066).
+			TouchMode: false,
 		},
 
 		Scale: ScaleConfig{

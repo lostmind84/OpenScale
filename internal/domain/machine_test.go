@@ -109,7 +109,7 @@ func modelSeeds(t *testing.T) []Model {
 
 	var seeds []Model
 	for _, s := range allStates {
-		bare := Model{State: s, ArmedAt: origin, StartedAt: origin}
+		bare := Model{State: s, ArmedAt: origin, StartedAt: origin, SucceededAt: origin}
 		full := Model{
 			State: s, CurrentProduct: &product, Label: &label,
 			LatchedWeight: Measurement{Gross: 1236, Stability: Stable, Timestamp: origin, Seq: 4},
@@ -120,6 +120,7 @@ func modelSeeds(t *testing.T) []Model {
 			Diagnostics:   []Diagnostic{{Code: CodeWeightUnstable, Severity: Info}},
 			LastLabel:     &label,
 			LastPrintedAt: origin,
+			SucceededAt:   origin,
 		}
 		seeds = append(seeds, bare, full)
 	}

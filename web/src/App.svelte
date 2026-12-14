@@ -4,6 +4,7 @@
   import FullScreen from './components/FullScreen.svelte'
   import Grid from './components/Grid.svelte'
   import SearchField from './components/SearchField.svelte'
+  import SearchPanel from './components/SearchPanel.svelte'
   import StatusBar from './components/StatusBar.svelte'
   import TarePad from './components/TarePad.svelte'
   import * as api from './lib/api'
@@ -22,7 +23,7 @@
   let typedOpen = $state(false)
   /** The field shows as soon as either something is typed or it was opened empty. */
   const fieldVisible = $derived(query !== '' || typedOpen)
-  /** The tile disabled from the pointerdown until the stream answers (§14.3). */
+  /** The tile disabled from the validated click until the stream answers (§14.3). */
   let busyID = $state<string | null>(null)
   let busySinceRevision = $state(-1)
   /** Maximum digits typed on the tare pad (matches domain.MaxWeight = 99 999 g). */
@@ -43,6 +44,7 @@
   // `$state` rune ambiguous with the `$store` prefix, and svelte-check says so.
   const snapshot = $derived(session.state)
   const settings = $derived(session.presentation)
+  const touchMode = $derived(settings.touch_mode ?? false)
   const healthy = $derived(hardwareIsHealthy(snapshot))
   /**
    * What the grid says when it has nothing to draw — and the four cases differ.
@@ -143,7 +145,7 @@
   /**
    * One tap, one label — including by unit.
    *
-   * The key is generated HERE, on the pointerdown, and the Hub keeps the last 32:
+   * The key is generated HERE, on the validated click, and the Hub keeps the last 32:
    * a double tap prints once (§4, failure test 15).
    */
   async function pick(product: Product): Promise<void> {
@@ -151,7 +153,7 @@
     busyID = product.id
     busySinceRevision = session.state?.revision ?? -1
     try {
-      await api.weigh({
+      const accepted = await api.weigh({
         product_id: product.id,
         tare_g: session.state?.weight.tare_g ?? 0,
         units: 1,
@@ -160,10 +162,17 @@
         measurement_seq: session.state?.weight.seq ?? 0,
         key: ulid(),
       })
+      if (!accepted) {
+        // An immediate unaccepted reply (e.g. ReweighCooldown HTTP 200) emits no SSE
+        // revision bump, so the tile must unlock right away.
+        busyID = null
+        busySinceRevision = -1
+      }
     } catch {
       // The stream is what says whether anything happened; a failed POST only
       // means this tap did not reach the station, so the tile comes back.
       busyID = null
+      busySinceRevision = -1
     }
   }
 
@@ -180,8 +189,12 @@
     typedOpen = false
   }
 
-  /** Reveals the field from the search key, with nothing typed yet. */
+  /** Reveals the search bar/keyboard, or closes it again on a second tap in touch mode. */
   function openTyped(): void {
+    if (touchMode && fieldVisible) {
+      clearQuery()
+      return
+    }
     typedOpen = true
   }
 
@@ -242,10 +255,9 @@
   }
 
   /**
-   * Global PHYSICAL keyboard listener: the station is driven with a mouse and
-   * a keyboard, never a finger — this screen has no touch keyboard (§14.3-3,
-   * revised 28/07/2026). Ignored while a real <input> has focus: SearchField
-   * then handles its own typing natively.
+   * Global PHYSICAL keyboard listener: works in both mouse mode and touch mode
+   * whenever a physical keyboard is attached. Ignored while a real `<input>` has
+   * focus: SearchField then handles its own typing natively.
    *
    * Two things on this screen come BEFORE the grid, and typing must not reach
    * the search behind them:
@@ -334,6 +346,7 @@
     {busyID}
     showPrices={settings.show_grid_prices}
     gridColumns={settings.grid_columns}
+    {touchMode}
     loading={catalog === null && session.catalogError === ''}
     emptyMessage={empty.message}
     emptyHint={empty.hint}
@@ -341,7 +354,21 @@
   />
 
   {#if fieldVisible}
-    <SearchField {query} onquery={(q) => (query = q)} onclose={clearQuery} onenter={pickIfSingleMatch} />
+    {#if touchMode}
+      <SearchPanel
+        {query}
+        matches={shown.length}
+        onquery={(q) => (query = q)}
+        onclose={clearQuery}
+      />
+    {:else}
+      <SearchField
+        {query}
+        onquery={(q) => (query = q)}
+        onclose={clearQuery}
+        onenter={pickIfSingleMatch}
+      />
+    {/if}
   {/if}
 
   <CategoryBar

@@ -80,6 +80,7 @@ func TestFingerprintChangesWhenASharedValueChanges(t *testing.T) {
 		// a raised threshold that left the eight characters alone would keep serving
 		// a category bar built for the old one until an unrelated change flushed it.
 		"le seuil de puce des catégories": func(c *Config) { c.UI.MinProductsForChip = 7 },
+		"le mode écran tactile activé":    func(c *Config) { c.UI.TouchMode = true },
 	} {
 		t.Run(name, func(t *testing.T) {
 			diverging := loadDelivered(t)

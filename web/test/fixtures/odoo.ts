@@ -178,6 +178,8 @@ export function catalogOf(rows: QualifiedRow[], revision = '"fixture"'): Catalog
       // Le défaut livré : les bancs qui portent sur le catalogue ne décrivent pas un
       // poste qui a réglé son seuil. `chips.test.ts` est celui qui le fait varier.
       min_products_for_chip: MIN_PRODUCTS_FOR_CHIP,
+      // Mode souris/clavier par défaut : `tap.test.ts` et les cas tactiles l'activent explicitement.
+      touch_mode: false,
     },
   }
 }

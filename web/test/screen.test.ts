@@ -33,8 +33,19 @@ function seenWithByUnit(shown: boolean): Catalog {
   }
 }
 
+/** Le même catalogue, vu par un poste en mode tactile ou souris. */
+function seenWithTouchMode(enabled: boolean): Catalog {
+  return {
+    ...catalog,
+    presentation: { ...catalog.presentation, touch_mode: enabled },
+  }
+}
+
 /** Les corps envoyés à `POST /api/v1/weigh`, dans l'ordre. */
 let posted: { route: string; body: Record<string, unknown> }[] = []
+
+/** Code HTTP retourné aux POST (202 accepté par défaut, 200 pour un refus silencieux). */
+let postStatus = 202
 
 /** Le dernier flux SSE ouvert, pour lui pousser des états à la main. */
 let stream: FakeEventSource | null = null
@@ -158,13 +169,14 @@ let component: Record<string, unknown> | null = null
 
 beforeEach(() => {
   posted = []
+  postStatus = 202
   stream = null
   served = catalog
   vi.stubGlobal('EventSource', FakeEventSource)
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
     if (init?.method === 'POST') {
       posted.push({ route: input, body: JSON.parse(String(init.body)) as Record<string, unknown> })
-      return new Response('{}', { status: 202 })
+      return new Response('{}', { status: postStatus })
     }
     // L'administration a son propre contrat : lui servir le catalogue la ferait rendre un
     // tableau de bord sur des champs absents. Ce fichier teste l'écran CLIENT ; il vérifie
@@ -530,7 +542,8 @@ describe('le double tarif de chaque tuile (ADR-036)', () => {
 describe('un toucher, une étiquette', () => {
   it('envoie un seul POST, avec la clé, le poids vu et le numéro de mesure', async () => {
     await open()
-    tiles()[0]?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    const tile = tiles()[0] as HTMLElement
+    tile.click()
     await vi.waitUntil(() => posted.length > 0)
 
     expect(posted).toHaveLength(1)
@@ -548,11 +561,11 @@ describe('un toucher, une étiquette', () => {
   it('désactive la tuile jusqu’à la réponse du flux : pas de double étiquette', async () => {
     await open()
     const tile = tiles()[0] as HTMLElement
-    tile.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    tile.click()
     await vi.waitUntil(() => posted.length > 0)
     flushSync()
 
-    tile.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    tile.click()
     await Promise.resolve()
     expect(posted).toHaveLength(1)
 
@@ -560,6 +573,98 @@ describe('un toucher, une étiquette', () => {
     stream?.push(restingState({ revision: 2 }))
     flushSync()
     expect(tiles()[0]?.hasAttribute('disabled')).toBe(false)
+  })
+
+  it('déverrouille la tuile sur HTTP 200 sans attendre le flux (anti-rebond après succès)', async () => {
+    postStatus = 200
+    await open()
+    const tile = tiles()[0] as HTMLElement
+
+    tile.click()
+    await vi.waitUntil(() => posted.length > 0)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    flushSync()
+
+    expect(tile.hasAttribute('disabled')).toBe(false)
+  })
+
+  it('en mode tactile (ui.touch_mode), ignore le swipe et ouvre le clavier virtuel AZERTY', async () => {
+    served = seenWithTouchMode(true)
+    await open()
+    expect(host.querySelector('.grid-scroll')?.classList.contains('touch')).toBe(true)
+
+    const swipedTile = tiles()[0] as HTMLElement
+    const tappedTile = tiles()[1] as HTMLElement
+
+    swipedTile.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        isPrimary: true,
+        button: 0,
+        pointerId: 1,
+        pointerType: 'touch',
+        clientX: 100,
+        clientY: 200,
+      }),
+    )
+    swipedTile.dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        isPrimary: true,
+        button: 0,
+        pointerId: 1,
+        pointerType: 'touch',
+        clientX: 100,
+        clientY: 140,
+      }),
+    )
+    swipedTile.dispatchEvent(
+      new PointerEvent('pointercancel', {
+        bubbles: true,
+        isPrimary: true,
+        button: 0,
+        pointerId: 1,
+        pointerType: 'touch',
+        clientX: 100,
+        clientY: 140,
+      }),
+    )
+    swipedTile.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    await Promise.resolve()
+    flushSync()
+
+    expect(posted).toHaveLength(0)
+    expect(swipedTile.hasAttribute('disabled')).toBe(false)
+
+    // Toucher une autre tuile aboutit normalement.
+    tappedTile.click()
+    await vi.waitUntil(() => posted.length > 0)
+    expect(posted).toHaveLength(1)
+    expect(posted[0]?.body.product_id).toBe(catalog.products[1]?.id)
+
+    // Ouvrir la recherche ouvre le clavier virtuel AZERTY au lieu du champ clavier physique.
+    host.querySelector<HTMLElement>('.search-key')?.click()
+    flushSync()
+    expect(host.querySelector('.panel')).not.toBeNull()
+    expect(host.querySelector('.search-field')).toBeNull()
+
+    const press = (letter: string): void => {
+      const btn = [...host.querySelectorAll<HTMLButtonElement>('.panel button')].find(
+        (b) => b.textContent?.trim() === letter,
+      )
+      if (btn === undefined) throw new Error(`touche ${letter} absente`)
+      btn.click()
+      flushSync()
+    }
+    press('A')
+    press('I')
+    press('L')
+    expect(tiles().length).toBeLessThan(331)
+    expect(tiles().length).toBeGreaterThan(0)
+
+    press('Fermer')
+    expect(host.querySelector('.panel')).toBeNull()
+    expect(tiles()).toHaveLength(331)
   })
 })
 
@@ -717,7 +822,7 @@ describe('la tare', () => {
     expect(host.querySelector('.weight')?.textContent).toContain('0,038')
     expect(host.querySelector('.tare')?.textContent).toBe('tare 14 g')
 
-    tiles()[0]?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    tiles()[0]?.click()
     await vi.waitUntil(() => posted.some((p) => p.route === '/api/v1/weigh'))
     expect(posted[1]?.body).toMatchObject({ tare_g: 14, seen_weight_g: 52 })
   })

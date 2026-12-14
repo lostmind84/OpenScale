@@ -269,5 +269,6 @@ describe('la page Poste, un fichier importé sous les yeux', () => {
 
     expect(refusalsText()).toContain('limits.max_weight_g')
     expect(diffRowText('scale.options.port')).toContain('scale.options.port')
+    expect(keysIn(pageText())).toContain('ui.touch_mode')
   })
 })

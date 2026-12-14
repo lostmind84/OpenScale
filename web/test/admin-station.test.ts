@@ -835,3 +835,20 @@ describe('les trois champs éditables portent leur refus', () => {
     expect(pageText()).toContain('Valeurs acceptées : 1, 2, 3, 4.')
   })
 })
+
+describe('le mode écran tactile (ui.touch_mode)', () => {
+  it('reflète la configuration et bascule dans le brouillon sans enregistrer tout seul', async () => {
+    servedConfig = { ...configWithPort('COM8'), ui: { touch_mode: false } }
+    const { draft } = await open()
+
+    const toggle = host.querySelector<HTMLInputElement>('[data-flag="ui.touch_mode"] input')
+    expect(toggle, 'aucun interrupteur pour ui.touch_mode').not.toBeNull()
+    expect(toggle?.checked).toBe(false)
+
+    toggle?.click()
+    flushSync()
+
+    expect(draft.flag('ui.touch_mode')).toBe(true)
+    expect(calls.some((call) => call.method === 'PUT')).toBe(false)
+  })
+})

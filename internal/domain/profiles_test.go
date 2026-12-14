@@ -126,6 +126,9 @@ func TestTheNeutralProfileHidesTheByUnitProducts(t *testing.T) {
 		t.Error("le profil d'usine montre les produits vendus à l'unité : " +
 			"un poste en configuration d'usine offrirait un geste que personne n'a décidé")
 	}
+	if profile.UI.TouchMode {
+		t.Error("le profil d'usine active touch_mode : le mode souris/clavier reste le défaut")
+	}
 	if faults := profile.Validate(testRegistries()); len(faults) != 0 {
 		t.Fatalf("le profil neutre doit passer sans faute ; obtenu :\n%s",
 			strings.Join(fieldsOf(faults), "\n"))

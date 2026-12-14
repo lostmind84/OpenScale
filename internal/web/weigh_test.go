@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -317,7 +318,7 @@ func TestTareUpdatesDisplayedNetWeightAndPrintsNetLabel(t *testing.T) {
 }
 
 // TestTareRejectsMalformedInputAndRefusesUnavailableStates checks input validation,
-// repeated POST /api/v1/tare calls, and refusal when a cycle already succeeded.
+// repeated POST /api/v1/tare calls, and refusal when the scale is lost.
 func TestTareRejectsMalformedInputAndRefusesUnavailableStates(t *testing.T) {
 	b := newBench(t)
 	for _, sent := range []string{`{"tare_g":-1}`, `pas du json`, `{"inconnu":1}`} {
@@ -335,15 +336,66 @@ func TestTareRejectsMalformedInputAndRefusesUnavailableStates(t *testing.T) {
 		t.Fatalf("appels répétés = %+v puis %+v", first, second)
 	}
 
+	b.scale.Disconnect(errors.New("câble débranché"))
+	b.awaitState(func(s stateDTO) bool { return s.State == "scale_lost" })
+
+	refused := decodeStatus[ackDTO](t, b.post("/api/v1/tare", `{"tare_g":10}`), http.StatusOK)
+	if refused.Accepted {
+		t.Fatalf("tare acceptée dans l'état scale_lost : %+v", refused)
+	}
+}
+
+// TestReweighFromSucceededWithoutLiftingTheBag verifies ADR-066 over HTTP: taps
+// during ReweighCooldown are refused with 200, while taps and tare adjustments
+// after ReweighCooldown succeed without dropping the weight to zero.
+func TestReweighFromSucceededWithoutLiftingTheBag(t *testing.T) {
+	b := newBench(t)
+	b.feed(1236, 2)
+
 	decodeStatus[ackDTO](t,
-		b.post("/api/v1/weigh", `{"product_id":"4412","tare_g":14,"seen_weight_g":52,"key":"01J9DONE"}`),
+		b.post("/api/v1/weigh", `{"product_id":"4412","seen_weight_g":1236,"key":"01J9FIRST"}`),
 		http.StatusAccepted)
 	b.awaitPrint()
 	b.awaitState(func(s stateDTO) bool { return s.State == "succeeded" })
 
-	refused := decodeStatus[ackDTO](t, b.post("/api/v1/tare", `{"tare_g":10}`), http.StatusOK)
-	if refused.Accepted {
-		t.Fatalf("tare acceptée dans l'état succeeded : %+v", refused)
+	// Inside ReweighCooldown: HTTP 200, accepted: false, still 1 printed label.
+	early := decodeStatus[ackDTO](t,
+		b.post("/api/v1/weigh", `{"product_id":"4412","seen_weight_g":1236,"key":"01J9EARLY"}`),
+		http.StatusOK)
+	if early.Accepted {
+		t.Fatalf("re-pesée acceptée pendant l'anti-rebond : %+v", early)
+	}
+	if n := len(b.printer.Jobs()); n != 1 {
+		t.Fatalf("%d étiquettes pendant l'anti-rebond, attendu 1", n)
+	}
+
+	// Past ReweighCooldown with a fresh measurement and no zero reading in between.
+	b.advance(domain.ReweighCooldown)
+	b.feed(1236, 2)
+	again := decodeStatus[ackDTO](t,
+		b.post("/api/v1/weigh", `{"product_id":"4412","seen_weight_g":1236,"key":"01J9AGAIN"}`),
+		http.StatusAccepted)
+	if !again.Accepted {
+		t.Fatalf("re-pesée refusée après l'anti-rebond : %+v", again)
+	}
+	b.awaitPrint()
+	if n := len(b.printer.Jobs()); n != 2 {
+		t.Fatalf("%d étiquettes après re-pesée, attendu 2", n)
+	}
+
+	// Tare adjustment directly from Succeeded applies to the next label.
+	b.awaitState(func(s stateDTO) bool { return s.State == "succeeded" })
+	tared := decodeStatus[ackDTO](t, b.post("/api/v1/tare", `{"tare_g":36}`), http.StatusAccepted)
+	if !tared.Accepted {
+		t.Fatalf("POST /api/v1/tare depuis succeeded refusé : %+v", tared)
+	}
+	b.awaitState(func(s stateDTO) bool { return s.Weight.TareG == 36 })
+	decodeStatus[ackDTO](t,
+		b.post("/api/v1/weigh", `{"product_id":"4412","tare_g":36,"seen_weight_g":1236,"key":"01J9TARED3"}`),
+		http.StatusAccepted)
+	b.awaitPrint()
+	if jobs := b.printer.Jobs(); len(jobs) != 3 || jobs[2].Label.NetWeight != 1200 {
+		t.Fatalf("étiquette après tare = %+v, attendu 3 jobs avec net 1200", jobs)
 	}
 }
 

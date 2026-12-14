@@ -203,6 +203,10 @@ func TestTheDeliveredFilesSayWhatTheyDoOfTheByUnitProducts(t *testing.T) {
 				t.Fatalf("%s ne porte pas show_by_unit_products : le fichier se relirait "+
 					"en silence avec le sens du zéro du langage", name)
 			}
+			if _, written := document.UI["touch_mode"]; !written {
+				t.Fatalf("%s ne porte pas touch_mode : le fichier se relirait "+
+					"en silence avec le sens du zéro du langage", name)
+			}
 		})
 	}
 }
@@ -334,5 +338,28 @@ func TestAThresholdTheFileNamesIsKept(t *testing.T) {
 	}
 	if config.UI.MinProductsForChip != 12 {
 		t.Fatalf("seuil relu à %d, attendu 12", config.UI.MinProductsForChip)
+	}
+}
+
+// TestAFileSilentAboutTouchModeKeepsMouseMode ensures older configs without ui.touch_mode
+// continue behaving as mouse + physical keyboard stations.
+func TestAFileSilentAboutTouchModeKeepsMouseMode(t *testing.T) {
+	for name, block := range map[string]struct {
+		ui     string
+		wanted bool
+	}{
+		"clé absente": {ui: `{"language":"fr"}`, wanted: false},
+		"clé à faux":  {ui: `{"language":"fr","touch_mode":false}`, wanted: false},
+		"clé à vrai":  {ui: `{"language":"fr","touch_mode":true}`, wanted: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var config Config
+			if err := json.Unmarshal([]byte(`{"version":1,"ui":`+block.ui+`}`), &config); err != nil {
+				t.Fatalf("décodage : %v", err)
+			}
+			if config.UI.TouchMode != block.wanted {
+				t.Fatalf("touch_mode relu à %v, attendu %v", config.UI.TouchMode, block.wanted)
+			}
+		})
 	}
 }

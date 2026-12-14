@@ -129,6 +129,10 @@ type catalogPresentationDTO struct {
 	// above: which categories end up with a chip depends on what the grid actually shows,
 	// and the grid is the only side that knows it.
 	MinProductsForChip int `json:"min_products_for_chip"`
+	// TouchMode enables touchscreen swipe protection, vertical drag-scroll, and the
+	// built-in AZERTY search keyboard on the client screen (ADR-066). Stated here and
+	// applied by the client screen so toggling it in administration reloads hot.
+	TouchMode bool `json:"touch_mode"`
 }
 
 // presentationOf carries the screen settings of one configuration.
@@ -145,6 +149,7 @@ func presentationOf(ui domain.UIConfig) catalogPresentationDTO {
 		ShowByUnitProducts:   ui.ShowByUnitProducts,
 		GridColumns:          ui.GridColumns,
 		MinProductsForChip:   ui.MinProductsForChip,
+		TouchMode:            ui.TouchMode,
 	}
 }
 

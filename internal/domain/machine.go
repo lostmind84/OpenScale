@@ -37,6 +37,14 @@ const MaxArmingTime = 10 * time.Second
 // reorders the tiles under a customer's finger. The Hub is its only consumer.
 const MaxSwitchIdle = 10 * time.Second
 
+// ReweighCooldown is the short debounce after entering Succeeded during which a
+// new ProductTapped is ignored (ADR-066).
+//
+// Inside this window, double-taps and immediate bursts on the same bag print nothing;
+// once elapsed, a customer may re-weigh or fix a wrong product directly from
+// Succeeded without lifting the bag off the plate.
+const ReweighCooldown = 1500 * time.Millisecond
+
 // How long a banner message survives when nothing removes it.
 //
 // These two are what replaced success_delay_ms and reject_delay_ms, which were
