@@ -2,6 +2,7 @@
   import type { Product } from '../lib/catalog'
   import { readable, wash } from '../lib/color'
   import { NAME_SIZE_MAX_PX } from '../lib/typography'
+  import { TapGuard } from '../lib/tap'
 
   /** One tile of the grid: a name, optionally a photo, optionally a price. */
   interface Props {
@@ -18,10 +19,12 @@
     selected?: boolean
     /** The tile a safeguard refused: an orange ring, and the grid stays visible. */
     rejected?: boolean
-    /** True from the pointerdown until the stream answers: no double label (§14.3). */
+    /** True from the click until the stream answers: no double label (§14.3). */
     busy?: boolean
     /** Prices are shown when the station configuration says so (`ui.show_grid_prices`). */
     showPrice?: boolean
+    /** Enables touch swipe protection (`ui.touch_mode`, ADR-066). */
+    touchMode?: boolean
     onpick: (product: Product) => void
   }
 
@@ -35,6 +38,7 @@
     rejected = false,
     busy = false,
     showPrice = true,
+    touchMode = false,
     onpick,
   }: Props = $props()
 
@@ -70,6 +74,44 @@
     const letter = name.match(/\p{L}/u)
     return letter === null ? '·' : letter[0].toUpperCase()
   }
+
+  const tap = new TapGuard()
+
+  $effect(() => {
+    if (!touchMode) tap.reset()
+  })
+
+  function onPointerDown(event: PointerEvent & { currentTarget: HTMLButtonElement }): void {
+    if (!touchMode) return
+    tap.onPointerDown(event, event.currentTarget.closest('.grid-scroll'))
+  }
+
+  function onPointerMove(event: PointerEvent): void {
+    if (!touchMode) return
+    tap.onPointerMove(event)
+  }
+
+  function onPointerUp(event: PointerEvent): void {
+    if (!touchMode) return
+    tap.onPointerUp(event)
+  }
+
+  function onPointerCancel(event: PointerEvent): void {
+    if (!touchMode) return
+    tap.onPointerCancel(event)
+  }
+
+  function onKeyDown(event: KeyboardEvent): void {
+    if (!touchMode) return
+    if (event.key === 'Enter' || event.key === ' ') {
+      tap.reset()
+    }
+  }
+
+  function onClick(): void {
+    if (touchMode && !tap.allowClick()) return
+    onpick(product)
+  }
 </script>
 
 <button
@@ -79,7 +121,12 @@
   class:rejected
   data-product-id={product.id}
   disabled={busy}
-  onpointerdown={() => onpick(product)}
+  onpointerdown={onPointerDown}
+  onpointermove={onPointerMove}
+  onpointerup={onPointerUp}
+  onpointercancel={onPointerCancel}
+  onkeydown={onKeyDown}
+  onclick={onClick}
 >
   <span class="plate" style:background={plate}>
     {#if hasPhoto}
@@ -198,11 +245,12 @@
   /*
    * Touched, and the station has not answered yet.
    *
-   * The tile is disabled from the pointerdown until the stream replies, so that a
-   * double tap prints once (§14.3) — but a customer must read that as « taken »
-   * and not as « unavailable », which is what fading it out says. A grey ring
-   * that turns green the moment the station answers is the same drawing as the
-   * selected state, one colour earlier.
+   * The tile is disabled from the click until the stream replies, so that a
+   * double tap prints once (§14.3). In touchscreen mode (`ui.touch_mode`),
+   * `TapGuard` suppresses clicks caused by scroll swipes. A customer must read
+   * that state as « taken » and not as « unavailable », which is what fading
+   * it out says. A grey ring that turns green the moment the station answers
+   * is the same drawing as the selected state, one colour earlier.
    */
   .tile:disabled {
     border-color: var(--waiting);

@@ -84,6 +84,11 @@ export interface Presentation {
    * `categories[].visible`, et les deux ne sont pas la même décision (ADR-059).
    */
   min_products_for_chip: number
+  /**
+   * Active le mode écran tactile (protection contre le glisser-défiler accidentel,
+   * défilement vertical et clavier virtuel AZERTY intégré). Défaut `false` (ADR-066).
+   */
+  touch_mode?: boolean
 }
 
 /** Le corps de `GET /api/v1/catalog`. */

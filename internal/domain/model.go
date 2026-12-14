@@ -80,6 +80,10 @@ type Model struct {
 	// screen is PERMANENT and stays active for reprint_window_s (§8.5, §14.3).
 	LastLabel     *Label
 	LastPrintedAt time.Time
+	// SucceededAt records when Succeeded was entered (initial print or reprint) so
+	// ReweighCooldown can debounce immediate double-taps without extending
+	// LastPrintedAt's reprint window (ADR-066). Cleared when the cycle ends.
+	SucceededAt time.Time
 	// Reprinted enforces "one reprint only" (§8.5). It travels with LastLabel.
 	Reprinted bool
 }

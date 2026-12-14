@@ -79,6 +79,7 @@ func printFinished(m Model, ev PrintFinished, ctx TransitionContext) (Model, []E
 	next := m
 	next.State = Succeeded
 	next.LastLabel, next.LastPrintedAt = m.Label, ctx.Now
+	next.SucceededAt = ctx.Now
 	if m.Reprinted {
 		// A reprint does not reopen the right to reprint.
 		next.LastLabel, next.LastPrintedAt = m.LastLabel, m.LastPrintedAt
@@ -101,25 +102,39 @@ func printFinished(m Model, ev PrintFinished, ctx TransitionContext) (Model, []E
 }
 
 // succeeded serves the discreet acknowledgement in the banner. The grid stays
-// visible and nothing has to be closed (§14.3, ADR-023).
+// visible and nothing has to be closed (§14.3, ADR-023). Once ReweighCooldown
+// has elapsed, another tap or a tare change starts a new cycle without forcing the
+// customer to lift the bag off the scale (ADR-066).
 func succeeded(m Model, ev Event, ctx TransitionContext) (Model, []Effect) {
 	switch e := ev.(type) {
 	case MeasurementReceived:
 		next := m.fold(e.M, ctx.Cfg.Stability)
 		if emptyZone(e.M.Gross, ctx.Cfg.Limits) {
 			// The customer takes the bag off: that is the signal the machine
-			// already owns, and it is more accurate than a guessed delay.
+			// already owns, and it clears immediately even inside the cooldown.
 			return next.clear(Idle), nil
 		}
 		return next, nil
 
+	case ProductTapped:
+		if !m.SucceededAt.IsZero() && ctx.Now.Sub(m.SucceededAt) < ReweighCooldown {
+			return m, nil
+		}
+		tare := m.Tare
+		if !ctx.LastMeasurement.Timestamp.IsZero() && !emptyZone(ctx.LastMeasurement.Gross, ctx.Cfg.Limits) {
+			cleared := m.clear(presentOrStable(m))
+			cleared.Tare = tare
+			return tapOnWeight(cleared, e, ctx)
+		}
+		cleared := m.clear(Idle)
+		cleared.Tare = tare
+		return tapFromIdle(cleared, e, ctx)
+
+	case TareTapped:
+		return openTareKeypad(m, ctx)
+
 	case ReprintRequested:
 		return reprint(m, e, ctx)
-
-		// ProductTapped is deliberately absent. A second label on the same bag is
-		// exactly the burst invariant 4 of §6.7 forbids: the mass has to leave the
-		// plate, which brings the station back to Idle, before anything can be
-		// weighed again.
 	}
 	return m, nil
 }

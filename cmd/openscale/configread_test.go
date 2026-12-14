@@ -430,13 +430,14 @@ func TestTheCatalogOptionsOfADR061LeaveTheFingerprintAlone(t *testing.T) {
 // pinned so a future change to omitempty, or to the JSON tag, cannot slip past a
 // comparison computed by the same code on both sides.
 func TestACooperativeThatDeclaresNoTemplateLeavesTheFingerprintAlone(t *testing.T) {
-	const fingerprintAt631d128 = "137a47a9"
+	// Pinned delivered fingerprint updated for ADR-066 (ui.touch_mode added).
+	const pinnedFingerprint = "ec484c11"
 
 	before := readJSONConfig(t, deliveredConfig(t))
-	if got := before.Fingerprint(); got != fingerprintAt631d128 {
-		t.Fatalf("empreinte de %s : %s, attendu %s (valeur épinglée avant ADR-062) — "+
+	if got := before.Fingerprint(); got != pinnedFingerprint {
+		t.Fatalf("empreinte de %s : %s, attendu %s — "+
 			"un changement de testdata/config-lacagette.json doit mettre à jour cette constante "+
-			"après vérification que le déplacement est voulu", deliveredConfig(t), got, fingerprintAt631d128)
+			"après vérification que le déplacement est voulu", deliveredConfig(t), got, pinnedFingerprint)
 	}
 
 	// round est le JSON tel qu'il part réellement sur le fil de PUT /admin/api/config —

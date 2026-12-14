@@ -419,6 +419,7 @@ mot français recouvre plusieurs concepts (ou l'inverse) ; la section
 | `Modele.ProduitEnCours` / `PoidsFige` / `Etiquette` | `Model.CurrentProduct` / `LatchedWeight` / `Label` |
 | `ArmementMax` (constante 10 s) | `MaxArmingTime` |
 | `BasculeMax` / `IHM.DelaiBascule` (constante 10 s) | `MaxSwitchIdle` / `UI.SwitchDelay` |
+| Délai anti-rebond après succès avant re-pesée sur plateau chargé (constante 1,5 s) | `ReweighCooldown` |
 | `Faute.Champ` / `Message` / `Valeurs` | `Fault.Field` / `Message` / `Values` |
 | `Capacites.Raster` / `Statut` / `Massicot` / `MaxExemplaires` / `DotsParMM` / `LargeurEncreeDots` / `HauteurEncreeDots` | `PrinterCapabilities.Raster` / `Status` / `Cutter` / `MaxCopies` / `DotsPerMM` / `InkedWidthDots` / `InkedHeightDots` |
 | `Descripteur.ID` / `Libelle` / `Capacites` | `PrinterDescriptor.ID` / `Label` / `Capabilities` — et `ScaleDescriptor.ID` / `Label` / `Capabilities` / `NominalRate` |
@@ -475,7 +476,7 @@ portent.
 | --- | --- |
 | La balance se déclare hors capacité (drapeau `OL` de la trame) | `Measurement.Overload` |
 | Ce que la balance déclare savoir faire | `Capabilities.Tare` / `Stability` / `Overload` |
-| Tout ce que la machine retient entre deux événements, au-delà du produit et du poids figé | `Model.State` / `Source` / `Tare` / `Units` / `Latch` / `LatchState` / `ArmedAt` / `StartedAt` / `JobID` / `IdempotencyKey` / `Diagnostics` / `FaultCode` / `LastLabel` / `LastPrintedAt` / `Reprinted` |
+| Tout ce que la machine retient entre deux événements, au-delà du produit et du poids figé | `Model.State` / `Source` / `Tare` / `Units` / `Latch` / `LatchState` / `ArmedAt` / `StartedAt` / `JobID` / `IdempotencyKey` / `Diagnostics` / `FaultCode` / `LastLabel` / `LastPrintedAt` / `SucceededAt` / `Reprinted` |
 | La réponse rendue à une commande | `Ack.Accepted` / `State` / `Code` / `Message` / `JobID` · `AckEffect.Ack` / `Key` |
 | Le contenu d'un effet | `MessageEffect.Level` / `Code` / `Text` / `Duration` · `TechnicalLogEffect.Level` / `Source` / `Code` / `Message` / `Detail` · `PrintEffect.Label` / `Reprint` · `RecordEffect.Weighing` · `ApplyCatalogEffect.Catalog` / `ImportedAt` · `ArmTimerEffect.Duration` · `SoundEffect.Name` |
 | Ce qu'un événement d'IHM transporte | `ProductTapped.ProductID` / `Tare` / `Units` / `SeenWeight` / `MeasurementSeq` / `Key` · `TareConfirmed.Tare` / `Key` · `ManualWeightConfirmed.Weight` / `Key` · `ReprintRequested.JobID` / `Key` |
@@ -493,7 +494,7 @@ portent.
 | Ce qu'un import a à dire sur une ligne | `Finding.ImportID` / `CSVLine` / `ProductID` / `ProductName` / `Code` / `Issue` / `Message` / `Value` |
 | Une photo, une décision humaine, un contenu banni | `Image.SHA256` / `ByteCount` / `Format` / `Width` / `Height` / `SeenAt` · `LocalDecision.ProductID` / `Offered` / `MinWeightG` / `Reason` / `DecidedAt` / `DecidedBy` · `QuarantineEntry.SHA256` / `FailureCount` / `FirstFailureAt` / `LastFailureAt` / `Code` / `Reason` |
 | Les blocs de la configuration, un champ par bloc de §11.2 | `Config.Version` / `Readme` / `ModifiedAt` / `Station` / `Network` / `UI` / `Scale` / `Printer` / `Pricing` / `Barcode` / `Limits` / `Stability` / `Catalog` / `Journal` / `Admin` / `Maintenance` |
-| Le contenu de chaque bloc | `StationConfig.Number` / `Name` / `Coop` · `NetworkConfig.Listen` / `AdminOnLAN` · `UIConfig.Language` / `Sound` / `IdleTimeoutSeconds` / `ReprintWindowSeconds` / `ShowGridPrices` · `ScaleConfig.Type` / `Present` / `ManualEntryAllowed` / `DegradeAfterSeconds` / `Options` · `PrinterConfig.Type` / `Template` / `Options` · `CatalogConfig.Type` / `Options` / `Images` / `Categories` / `FallbackCategory` · `ImagesConfig.Source` / `Path` · `JournalConfig.MaxRows` / `MaxDays` / `MaxTechnical` · `AdminConfig.PasswordHash` / `RecoveryCodeHash` / `SessionMinutes` / `AttemptsPerMinute` · `MaintenanceConfig.WeeklyIntegrityCheck` / `DiskAlertMB` · `BarcodeConfig.VerifyReferenceCheckDigit` |
+| Le contenu de chaque bloc | `StationConfig.Number` / `Name` / `Coop` · `NetworkConfig.Listen` / `AdminOnLAN` · `UIConfig.Language` / `Sound` / `IdleTimeoutSeconds` / `ReprintWindowSeconds` / `ShowGridPrices` / `TouchMode` · `ScaleConfig.Type` / `Present` / `ManualEntryAllowed` / `DegradeAfterSeconds` / `Options` · `PrinterConfig.Type` / `Template` / `Options` · `CatalogConfig.Type` / `Options` / `Images` / `Categories` / `FallbackCategory` · `ImagesConfig.Source` / `Path` · `JournalConfig.MaxRows` / `MaxDays` / `MaxTechnical` · `AdminConfig.PasswordHash` / `RecoveryCodeHash` / `SessionMinutes` / `AttemptsPerMinute` · `MaintenanceConfig.WeeklyIntegrityCheck` / `DiskAlertMB` · `BarcodeConfig.VerifyReferenceCheckDigit` |
 | Ce qu'un binaire sait charger, et ce qu'un driver déclare | `Registries.Scales` / `Printers` / `Transports` / `CatalogSources` / `Templates` / `Paths` · `DriverDescriptor.ID` / `Label` / `Options` · `OptionSchema.Key` / `Kind` / `Required` / `Use` / `Min` / `Max` / `Values` / `Options` · `OptionUse` : `UseNone` / `UseDropDirectory` — ce que la valeur **désigne**, là où `Kind` dit quelle **forme** elle a (ADR-052) |
 | Les deux points d'injection d'une liaison série | `Options.Open` / `Clock` |
 

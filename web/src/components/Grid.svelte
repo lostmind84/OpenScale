@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Product } from '../lib/catalog'
   import { gridTemplateColumns } from '../lib/grid'
+  import { attachDragScroll } from '../lib/tap'
   import {
     NAME_BOX_PX,
     REFERENCE_SIZE_PX,
@@ -51,6 +52,8 @@
     rejectedID?: string | null
     busyID?: string | null
     showPrices?: boolean
+    /** Enables touch swipe protection and drag-scroll (`ui.touch_mode`, ADR-066). */
+    touchMode?: boolean
     /** True while the catalog has not arrived yet: the grid draws its own shape. */
     loading?: boolean
     /** French sentence to show when the grid is legitimately empty. */
@@ -70,6 +73,7 @@
     rejectedID = null,
     busyID = null,
     showPrices = true,
+    touchMode = false,
     loading = false,
     emptyMessage = 'Aucun produit ne correspond.',
     emptyHint = '',
@@ -285,6 +289,11 @@
     }
     return sizes
   })
+
+  $effect(() => {
+    if (!touchMode || root === null) return
+    return attachDragScroll(root)
+  })
 </script>
 
 <!-- Le facteur est porté par le scroller, et non par la racine du document :
@@ -295,6 +304,7 @@
      personnalisée en porte la valeur. -->
 <div
   class="grid-scroll"
+  class:touch={touchMode}
   bind:this={root}
   data-tile-scale={tileScale}
   style="--tile-scale: {tileScale}"
@@ -351,6 +361,7 @@
             rejected={product.id === rejectedID}
             busy={product.id === busyID}
             showPrice={showPrices}
+            {touchMode}
             {onpick}
           />
         </div>
@@ -368,6 +379,11 @@
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
     padding: var(--touch-gap);
+  }
+
+  .grid-scroll.touch {
+    /* Vertical touch scrolling only: disables pinch-zoom and horizontal swipe-back. */
+    touch-action: pan-y;
   }
 
   .probe {

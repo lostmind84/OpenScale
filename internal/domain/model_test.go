@@ -48,14 +48,14 @@ func TestModelClearKeepsWhatOutlivesACycle(t *testing.T) {
 		Source: SourceScale, FaultCode: "ERR-PRN-01",
 		Diagnostics: []Diagnostic{{Code: CodeZeroPrice}},
 		LatchState:  LatchState{Latched: true, Gross: 1236},
-		LastLabel:   &label, LastPrintedAt: origin, Reprinted: true,
+		LastLabel:   &label, LastPrintedAt: origin, SucceededAt: origin, Reprinted: true,
 	}
 	got := m.clear(Idle)
 
 	if got.CurrentProduct != nil || got.Label != nil || got.Diagnostics != nil ||
 		got.Tare != 0 || got.Units != 0 || got.LatchedWeight != (Measurement{}) ||
 		got.IdempotencyKey != "" || got.JobID != "" || got.Source != "" ||
-		got.FaultCode != "" {
+		got.FaultCode != "" || !got.SucceededAt.IsZero() {
 		t.Errorf("clear kept something belonging to the cycle: %+v", got)
 	}
 	if got.LastLabel != &label || !got.LastPrintedAt.Equal(origin) || !got.Reprinted {
