@@ -430,8 +430,8 @@ func TestTheCatalogOptionsOfADR061LeaveTheFingerprintAlone(t *testing.T) {
 // pinned so a future change to omitempty, or to the JSON tag, cannot slip past a
 // comparison computed by the same code on both sides.
 func TestACooperativeThatDeclaresNoTemplateLeavesTheFingerprintAlone(t *testing.T) {
-	// Pinned delivered fingerprint updated for ADR-066 (ui.touch_mode added).
-	const pinnedFingerprint = "ec484c11"
+	// Pinned delivered fingerprint updated for ADR-067 (ui.container_label added).
+	const pinnedFingerprint = "a553fe23"
 
 	before := readJSONConfig(t, deliveredConfig(t))
 	if got := before.Fingerprint(); got != pinnedFingerprint {

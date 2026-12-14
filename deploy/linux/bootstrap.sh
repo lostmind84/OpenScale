@@ -283,7 +283,8 @@ asset_url() {
     /"name"[[:space:]]*:[[:space:]]*"/ {
       name = $0; sub(/.*"name"[[:space:]]*:[[:space:]]*"/, "", name); sub(/".*/, "", name)
       if (name == want && last != "") { print last; exit }
-    }'
+    }
+    /\}/ { last = "" }'
 }
 
 ARCHIVE_NAME=$(json_strings 'name' | grep -- "-linux-$ARCH\.zip$" | head -n 1)

@@ -45,6 +45,9 @@ func idle(m Model, ev Event, ctx TransitionContext) (Model, []Effect) {
 	case ReprintRequested:
 		return reprint(m, e, ctx)
 
+	case ContainerLabelRequested:
+		return containerLabel(m, e, ctx)
+
 	case CatalogReady:
 		if e.Catalog == nil || e.Catalog.Len() == 0 {
 			return m, nil
@@ -154,6 +157,9 @@ func weighing(m Model, ev Event, ctx TransitionContext) (Model, []Effect) {
 
 	case ReprintRequested:
 		return reprint(m, e, ctx)
+
+	case ContainerLabelRequested:
+		return containerLabel(m, e, ctx)
 	}
 	return m, nil
 }
@@ -318,10 +324,15 @@ func manualMode(m Model, ev Event, ctx TransitionContext) (Model, []Effect) {
 		return tapWithoutScale(m, e, ctx)
 
 	case ScaleReconnected:
-		return m.clear(Idle), nil
+		next := m.clear(Idle)
+		next.ScaleOffline = false
+		return next, nil
 
 	case ReprintRequested:
 		return reprint(m, e, ctx)
+
+	case ContainerLabelRequested:
+		return containerLabel(m, e, ctx)
 
 	case Tick:
 		if !manualOnly(ctx.Cfg) {

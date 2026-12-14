@@ -175,7 +175,13 @@ func (p *Printer) compose(job ports.PrintJob) (*image.Gray, int, error) {
 	// BEFORE the render, and the order is load-bearing: an unusable reference is caught
 	// before anything is drawn, so a catalog full of them costs no rendering budget and —
 	// what matters more — no symbol nobody can scan ever reaches the destination.
-	if _, err := domain.ParseEAN13(string(job.Label.Barcode)); err != nil {
+	if job.Label.Container {
+		if job.Label.GrossWeight <= 0 {
+			return nil, 0, &ports.PrintError{Kind: ports.KindData, Op: "example.Print",
+				Message: fmt.Sprintf("poids de contenant invalide (%d g) : le poids brut doit être positif",
+					job.Label.GrossWeight)}
+		}
+	} else if _, err := domain.ParseEAN13(string(job.Label.Barcode)); err != nil {
 		return nil, 0, &ports.PrintError{Kind: ports.KindData, Op: "example.Print", Err: err,
 			Message: fmt.Sprintf("le code-barres %q de ce produit est inutilisable : %v",
 				string(job.Label.Barcode), err)}

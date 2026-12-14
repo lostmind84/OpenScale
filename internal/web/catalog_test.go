@@ -285,6 +285,9 @@ func TestThePresentationDigestFollowsThePresentationAndNothingElse(t *testing.T)
 		"le mode écran tactile": func(c *domain.Config) {
 			c.UI.TouchMode = !c.UI.TouchMode
 		},
+		"l'étiquette de contenant": func(c *domain.Config) {
+			c.UI.ContainerLabel = !c.UI.ContainerLabel
+		},
 		"le passage au mono-tarif": func(c *domain.Config) {
 			c.Pricing = domain.SingleTierRules()
 		},
@@ -644,5 +647,32 @@ func TestTouchModeTravelsWithTheCatalogAndMovesTheDigest(t *testing.T) {
 	afterPage := decodeStatus[catalogDTO](t, b.get("/api/v1/catalog"), http.StatusOK)
 	if !afterPage.Options.TouchMode {
 		t.Fatal("presentation.touch_mode = false après activation, attendu true")
+	}
+}
+
+// TestContainerLabelTravelsWithTheCatalogAndMovesTheDigest verifies that
+// ui.container_label is exposed in presentation and triggers a client reload via
+// presentation_digest.
+func TestContainerLabelTravelsWithTheCatalogAndMovesTheDigest(t *testing.T) {
+	b := newBench(t)
+
+	beforePage := decodeStatus[catalogDTO](t, b.get("/api/v1/catalog"), http.StatusOK)
+	if beforePage.Options.ContainerLabel {
+		t.Fatal("presentation.container_label = true par défaut, attendu false")
+	}
+	beforeDigest := b.state().PresentationDigest
+
+	cfg := b.hub.Config()
+	cfg.UI.ContainerLabel = true
+	if _, err := b.station.Reload(station.ReloadRequest{Next: cfg}); err != nil {
+		t.Fatalf("Reload : %v", err)
+	}
+
+	if afterDigest := b.state().PresentationDigest; afterDigest == beforeDigest {
+		t.Fatalf("presentation_digest inchangé (%q) après activation de ui.container_label", afterDigest)
+	}
+	afterPage := decodeStatus[catalogDTO](t, b.get("/api/v1/catalog"), http.StatusOK)
+	if !afterPage.Options.ContainerLabel {
+		t.Fatal("presentation.container_label = false après activation, attendu true")
 	}
 }

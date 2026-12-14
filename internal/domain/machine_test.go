@@ -1,5 +1,5 @@
 // This file holds what is true of the machine AS A WHOLE: that the two
-// enumerations are closed, that the sixteen states times the fourteen events never
+// enumerations are closed, that the sixteen states times the fifteen events never
 // panic, and that a state spells itself the one way the snapshot publishes it.
 //
 // The exhaustive product is the point (§6.7). It is what keeps « an event a state
@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// allEvents is the fourteen events of §6.6.
+// allEvents is the fifteen events of §6.6 + ADR-067.
 func allEvents(t *testing.T) []Event {
 	t.Helper()
 	return []Event{
@@ -32,22 +32,23 @@ func allEvents(t *testing.T) []Event {
 		Dismiss{},
 		Tick{},
 		ConfigurationRepaired{},
+		ContainerLabelRequested{SeenWeight: 178, Key: "01J-CONT"},
 	}
 }
 
-// TestMachineHasSixteenStatesAndFourteenEvents guards the two lists the exhaustive
+// TestMachineHasSixteenStatesAndFifteenEvents guards the two lists the exhaustive
 // test walks.
 //
 // Without it, adding a state and forgetting to declare it would SHRINK the
 // cartesian product in silence, and the test that is supposed to be exhaustive
 // would quietly stop being it. State(16) has no name, State(15) has one: that is
 // what pins the count to sixteen from the enumeration's side as well.
-func TestMachineHasSixteenStatesAndFourteenEvents(t *testing.T) {
+func TestMachineHasSixteenStatesAndFifteenEvents(t *testing.T) {
 	if len(allStates) != 16 {
 		t.Fatalf("allStates holds %d states, §6.6 declares 16", len(allStates))
 	}
-	if got := len(allEvents(t)); got != 14 {
-		t.Fatalf("allEvents holds %d events, §6.6 declares 14", got)
+	if got := len(allEvents(t)); got != 15 {
+		t.Fatalf("allEvents holds %d events, §6.6 + ADR-067 declare 15", got)
 	}
 	if OutOfService.String() == "unknown" {
 		t.Error("the last declared state has no name")
@@ -71,7 +72,7 @@ func TestMachineHasSixteenStatesAndFourteenEvents(t *testing.T) {
 // close the sets.
 //
 // They have no body, and that is the point: they exist so that no package outside
-// this one can add a fifteenth event or a ninth effect, which is what keeps the
+// this one can add a sixteenth event or a ninth effect, which is what keeps the
 // exhaustive test exhaustive and the Hub's effect switch total. Calling them once
 // proves every value declared above really carries the mark -- a type that only
 // LOOKED like an event would not compile into these two slices.
@@ -127,7 +128,7 @@ func modelSeeds(t *testing.T) []Model {
 	return seeds
 }
 
-// TestTransitionNeverPanics is invariant 5 of §6.7: sixteen states times fourteen
+// TestTransitionNeverPanics is invariant 5 of §6.7: sixteen states times fifteen
 // events, and Transition survives all of them.
 //
 // It is run over four contexts, because a pair that is harmless with a valid
@@ -154,6 +155,16 @@ func TestTransitionNeverPanics(t *testing.T) {
 			cfg.Stability.Mode, cfg.Stability.OnTimeout = ModeBlocking, OnTimeoutReject
 			return TransitionContext{
 				Cfg: cfg, Now: origin.Add(time.Hour), Expiry: 5 * time.Second,
+				Catalog: machineCatalog(t),
+			}
+		}(),
+		"container label enabled": func() TransitionContext {
+			cfg := machineConfig()
+			cfg.UI.ContainerLabel = true
+			return TransitionContext{
+				Cfg: cfg, Now: origin.Add(2 * time.Second),
+				LastMeasurement: Measurement{Gross: 178, Stability: Stable, Timestamp: origin, Seq: 4},
+				MeasurementAge:  40 * time.Millisecond, Expiry: 1200 * time.Millisecond,
 				Catalog: machineCatalog(t),
 			}
 		}(),
@@ -185,12 +196,12 @@ func TestTransitionNeverPanics(t *testing.T) {
 			pairs++
 		}
 	}
-	if want := 14 * len(contexts); pairs != want {
+	if want := 15 * len(contexts); pairs != want {
 		t.Fatalf("walked %d event x context pairs, want %d", pairs, want)
 	}
 	// The headline figure of §6.7-5, asserted rather than asserted about.
-	if got := len(allStates) * len(allEvents(t)); got != 224 {
-		t.Fatalf("the cartesian product is %d couples, §6.7 says 224", got)
+	if got := len(allStates) * len(allEvents(t)); got != 240 {
+		t.Fatalf("the cartesian product is %d couples, §6.7 + ADR-067 say 240", got)
 	}
 }
 

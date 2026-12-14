@@ -3,6 +3,7 @@ package example
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -102,6 +103,45 @@ func TestAJobThatNamesNoCopyCountTakesTheConfiguredOne(t *testing.T) {
 		t.Errorf("la trame ne demande pas les 4 exemplaires de printer.options.copies : "+
 			"un driver qui lit job.Copies au pied de la lettre n'imprime rien du tout.\n%s",
 			firstLine(printer.Buffered()))
+	}
+}
+
+// TestExamplePrinterPrintsContainerLabelWithoutBarcode checks ADR-067 on example.Printer:
+// container labels print without an EAN-13 barcode and refuse non-positive gross weights
+// as KindData (M7).
+func TestExamplePrinterPrintsContainerLabelWithoutBarcode(t *testing.T) {
+	printer := newPrinter(t, Options{})
+	defer printer.Close()
+
+	job := ports.PrintJob{
+		Label: domain.Label{
+			Container:   true,
+			GrossWeight: 178,
+			NetWeight:   178,
+			JobID:       "01J9CONT1",
+		},
+		Template: domain.IdenticalTemplate(),
+		Locale:   string(domain.LocaleFrench),
+		Copies:   1,
+	}
+	if _, err := printer.Print(context.Background(), job); err != nil {
+		t.Fatalf("container Print : %v", err)
+	}
+	if frames := printer.Frames(); frames != 1 {
+		t.Fatalf("%d trame(s) après impression contenant, attendu 1", frames)
+	}
+	if !strings.Contains(string(printer.Buffered()), "01J9CONT1") {
+		t.Error("la trame contenant ne porte pas le JobID attendu")
+	}
+
+	bad := job
+	bad.Label.GrossWeight = 0
+	bad.Label.NetWeight = 0
+	bad.Label.JobID = "01J9CONT0"
+	_, err := printer.Print(context.Background(), bad)
+	var pe *ports.PrintError
+	if !errors.As(err, &pe) || pe.Kind != ports.KindData {
+		t.Fatalf("poids nul : PrintError = %#v (err=%v), attendu KindData", pe, err)
 	}
 }
 

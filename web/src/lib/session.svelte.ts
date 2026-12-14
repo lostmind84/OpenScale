@@ -23,6 +23,8 @@ const DEFAULT_PRESENTATION: Presentation = {
   min_products_for_chip: MIN_PRODUCTS_FOR_CHIP,
   // Faux par défaut : un poste sans écran tactile reste en mode souris et clavier physique.
   touch_mode: false,
+  // Faux par défaut : le bouton d'étiquette de contenant vide est activé à la carte (ADR-067).
+  container_label: false,
 }
 
 /**

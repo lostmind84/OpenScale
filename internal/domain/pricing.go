@@ -187,6 +187,7 @@ type Label struct {
 	ReferenceLine *PriceLine
 	Barcode       EAN13
 	JobID         string
+	Container     bool
 }
 
 // Find returns the line of a tier code, or nil.

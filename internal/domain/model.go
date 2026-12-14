@@ -86,6 +86,9 @@ type Model struct {
 	SucceededAt time.Time
 	// Reprinted enforces "one reprint only" (§8.5). It travels with LastLabel.
 	Reprinted bool
+	// ScaleOffline remembers a scale disconnection across manual cycles executed
+	// during the outage so Succeeded keeps knowing the scale has not reconnected.
+	ScaleOffline bool
 }
 
 // TransitionContext carries everything a transition is allowed to read. It
@@ -121,6 +124,7 @@ func (m Model) clear(state State) Model {
 		LastLabel:     m.LastLabel,
 		LastPrintedAt: m.LastPrintedAt,
 		Reprinted:     m.Reprinted,
+		ScaleOffline:  m.ScaleOffline,
 	}
 }
 
@@ -158,6 +162,7 @@ func (m Model) fold(msr Measurement, policy StabilityPolicy) Model {
 	next := m
 	next.LatchState = latch.Feed(msr)
 	next.Latch = latch
+	next.ScaleOffline = false
 	return next
 }
 

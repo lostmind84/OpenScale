@@ -78,6 +78,9 @@ func NeutralProfile() Config {
 			// station choice, and stations without a touchscreen stay in mouse +
 			// physical-keyboard mode by default (ADR-066).
 			TouchMode: false,
+			// Written out rather than left to the zero value: empty-container label
+			// printing is an opt-in station button next to TARE (ADR-067).
+			ContainerLabel: false,
 		},
 
 		Scale: ScaleConfig{

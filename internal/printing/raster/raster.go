@@ -271,7 +271,13 @@ func (p *Printer) compose(job ports.PrintJob) (*image.Gray, int, error) {
 	// is flagged), where a geometry that does not fit is a template to refuse at load
 	// time (KindTemplate). §8.5 classifies by the action expected, never by the layer
 	// the error came from.
-	if _, err := domain.ParseEAN13(string(job.Label.Barcode)); err != nil {
+	if job.Label.Container {
+		if job.Label.GrossWeight <= 0 {
+			return nil, 0, &ports.PrintError{Kind: ports.KindData, Op: "raster.Print",
+				Message: fmt.Sprintf("poids de contenant invalide (%d g) : le poids brut doit être positif",
+					job.Label.GrossWeight)}
+		}
+	} else if _, err := domain.ParseEAN13(string(job.Label.Barcode)); err != nil {
 		return nil, 0, &ports.PrintError{Kind: ports.KindData, Op: "raster.Print", Err: err,
 			Message: fmt.Sprintf("le code-barres %q de ce produit est inutilisable : %v",
 				string(job.Label.Barcode), err)}

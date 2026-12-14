@@ -99,9 +99,10 @@ func (h *Hub) run(ctx context.Context, ticks <-chan time.Time) {
 		if (next.State == domain.Idle && previous.State != domain.Idle) ||
 			(previous.State == domain.Succeeded && next.State != domain.Succeeded) ||
 			(previous.State == domain.Rejected && next.State != domain.Rejected) ||
-			(previous.State == domain.ProductArmed && next.State == domain.EnteringTare) {
+			(next.State == domain.Printing && previous.State != domain.Printing) ||
+			(next.State == domain.EnteringTare && previous.State != domain.EnteringTare) {
 			// The bag left the plate, the cycle was cancelled, or the customer
-			// moved on from a success, refusal, or arming (new tap or tare adjustment).
+			// moved on from a success, refusal, or started printing / tare entry.
 			h.message = nil
 		}
 
@@ -160,7 +161,7 @@ func (h *Hub) receive(e domain.ScaleEvent) (domain.Event, bool) {
 	case e.Status == domain.StatusDisconnected:
 		return domain.ScaleDisconnected{Err: e.Err}, true
 
-	case e.Status == domain.StatusConnected && h.model.State == domain.ScaleLost:
+	case e.Status == domain.StatusConnected && (h.model.State == domain.ScaleLost || h.model.ScaleOffline):
 		// Intervals measured across an outage describe the outage, not the
 		// cadence: a rate meter that kept them would derive an expiry from a hole.
 		h.rate.Reset()
@@ -268,7 +269,7 @@ func isInteraction(ev domain.Event) bool {
 	switch ev.(type) {
 	case domain.ProductTapped, domain.TareTapped, domain.TareConfirmed,
 		domain.ManualWeightConfirmed, domain.ReprintRequested,
-		domain.Cancel, domain.Dismiss:
+		domain.ContainerLabelRequested, domain.Cancel, domain.Dismiss:
 		return true
 	}
 	return false

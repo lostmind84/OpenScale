@@ -13,7 +13,8 @@
     "reprint_window_s": 60,
     "show_grid_prices": true,
     "show_by_unit_products": false,
-    "touch_mode": false
+    "touch_mode": false,
+    "container_label": false
   },
 
   "scale": {

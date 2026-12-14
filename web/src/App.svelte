@@ -1,6 +1,7 @@
 <script lang="ts">
   import Banner from './components/Banner.svelte'
   import CategoryBar from './components/CategoryBar.svelte'
+  import ContainerPad from './components/ContainerPad.svelte'
   import FullScreen from './components/FullScreen.svelte'
   import Grid from './components/Grid.svelte'
   import SearchField from './components/SearchField.svelte'
@@ -29,6 +30,9 @@
   /** Maximum digits typed on the tare pad (matches domain.MaxWeight = 99 999 g). */
   const MAX_TARE_DIGITS = 5
   let tareEntry = $state<string | null>(null)
+  let containerPadOpen = $state(false)
+  let containerBusy = $state(false)
+  let containerError = $state('')
 
   const catalog = $derived(session.catalog)
   const products = $derived(catalog === null ? [] : visibleProducts(catalog))
@@ -45,6 +49,16 @@
   const snapshot = $derived(session.state)
   const settings = $derived(session.presentation)
   const touchMode = $derived(settings.touch_mode ?? false)
+  const containerLabelEnabled = $derived(settings.container_label ?? false)
+  const weightVisible = $derived(
+    session.link.showWeight &&
+      snapshot !== null &&
+      snapshot.weight.available &&
+      !snapshot.weight.expired,
+  )
+  const containerWeightReady = $derived(
+    weightVisible && snapshot?.state !== 'idle' && (snapshot?.weight.gross_g ?? 0) > 0,
+  )
   const healthy = $derived(hardwareIsHealthy(snapshot))
   /**
    * What the grid says when it has nothing to draw — and the four cases differ.
@@ -142,6 +156,13 @@
     }
   })
 
+  $effect(() => {
+    if (!containerLabelEnabled && containerPadOpen) {
+      containerPadOpen = false
+      containerError = ''
+    }
+  })
+
   /**
    * One tap, one label — including by unit.
    *
@@ -207,6 +228,50 @@
   /** Toggles the tare pad anchored under the banner. */
   function toggleTare(): void {
     tareEntry = tareEntry === null ? '' : null
+    if (tareEntry !== null) {
+      containerPadOpen = false
+      containerError = ''
+    }
+  }
+
+  /** Toggles the empty-container confirmation bar anchored under the banner. */
+  function toggleContainer(): void {
+    if (!containerLabelEnabled) return
+    containerPadOpen = !containerPadOpen
+    containerError = ''
+    if (containerPadOpen) tareEntry = null
+  }
+
+  /** Submits a barcode-free container label request using the displayed gross weight. */
+  async function confirmContainerLabel(): Promise<void> {
+    if (
+      containerBusy ||
+      !containerLabelEnabled ||
+      snapshot?.state === 'printing' ||
+      !containerWeightReady
+    ) {
+      return
+    }
+    const gross = snapshot?.weight.gross_g ?? 0
+    containerBusy = true
+    containerError = ''
+    try {
+      const result = await api.containerLabel({ seen_weight_g: gross, key: ulid() })
+      if (result.accepted) {
+        containerPadOpen = false
+      } else {
+        containerPadOpen = true
+        containerError =
+          result.message !== ''
+            ? result.message
+            : 'Impression refusée. Vérifiez le contenant et recommencez.'
+      }
+    } catch {
+      containerPadOpen = true
+      containerError = 'Impression impossible pour le moment. Réessayez.'
+    } finally {
+      containerBusy = false
+    }
   }
 
   /** Appends one digit to the tare entry, stripping a sole leading zero. */
@@ -244,6 +309,12 @@
       return
     }
     if (event.key === 'Enter') {
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest('[aria-label="Tare en grammes"] .actions button') !== null
+      ) {
+        return
+      }
       event.preventDefault()
       void confirmTare()
       return
@@ -271,10 +342,38 @@
    */
   function onGlobalKey(event: KeyboardEvent): void {
     if (event.metaKey || event.ctrlKey || event.altKey) return
-    if (event.target instanceof HTMLElement && event.target.tagName === 'INPUT') return
+    if (document.querySelector('[data-admin]') !== null) return
+    if (event.target instanceof Element && event.target.closest('[data-admin]') !== null) return
+    if (
+      event.target instanceof HTMLElement &&
+      (event.target.tagName === 'INPUT' ||
+        event.target.tagName === 'TEXTAREA' ||
+        event.target.tagName === 'SELECT')
+    ) {
+      return
+    }
     if (screenTaken) return
     if (tareEntry !== null) {
       handleTareKey(event)
+      return
+    }
+    if (containerPadOpen) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        containerPadOpen = false
+        containerError = ''
+        return
+      }
+      if (event.key === 'Enter') {
+        if (
+          event.target instanceof HTMLElement &&
+          event.target.closest('[aria-label="Étiquette contenant"] button') !== null
+        ) {
+          return
+        }
+        event.preventDefault()
+        void confirmContainerLabel()
+      }
       return
     }
     if (event.key === 'Escape') {
@@ -312,6 +411,9 @@
    * and back, the way in was dead for good.
    */
   async function openAdmin(): Promise<void> {
+    containerPadOpen = false
+    containerError = ''
+    tareEntry = null
     const module = await import('./admin/mount')
     module.mountAdmin(document.body)
   }
@@ -323,8 +425,25 @@
     showWeight={session.link.showWeight}
     linkBanner={session.link.banner}
     taring={tareEntry !== null}
+    {containerLabelEnabled}
+    labelingContainer={containerPadOpen}
     ontare={toggleTare}
+    oncontainer={toggleContainer}
   />
+
+  {#if containerPadOpen && containerLabelEnabled}
+    <ContainerPad
+      grossG={snapshot?.weight.gross_g ?? 0}
+      weightAvailable={containerWeightReady}
+      busy={containerBusy || snapshot?.state === 'printing'}
+      errorMessage={containerError}
+      oncancel={() => {
+        containerPadOpen = false
+        containerError = ''
+      }}
+      onconfirm={() => void confirmContainerLabel()}
+    />
+  {/if}
 
   {#if tareEntry !== null}
     <TarePad

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"openscale/internal/domain"
+	"openscale/internal/station"
 )
 
 // weighRequestBody is the EXACT body the screen sends on a single product tap
@@ -429,6 +430,64 @@ func TestTareCorrectionAfterInvalidTareRefusal(t *testing.T) {
 	b.awaitPrint()
 	if got := b.printer.Jobs()[0].Label.NetWeight; got != 38 {
 		t.Fatalf("poids net imprimé = %d g, attendu 38", got)
+	}
+}
+
+// TestContainerLabelHTTPRoute covers POST /api/v1/container-label: disabled refusal,
+// valid print without barcode, idempotent replay, empty plate refusal, and 400 on
+// negative weights (ADR-067).
+func TestContainerLabelHTTPRoute(t *testing.T) {
+	b := newBench(t)
+	b.feed(178, 1)
+
+	disabled := decodeStatus[ackDTO](t,
+		b.post("/api/v1/container-label", `{"seen_weight_g":178,"key":"01JCONT0"}`),
+		http.StatusOK)
+	if disabled.Accepted || disabled.Code != "CONTAINER_LABEL_DISABLED" {
+		t.Fatalf("disabled ack = %+v", disabled)
+	}
+
+	cfg := b.hub.Config()
+	cfg.UI.ContainerLabel = true
+	if _, err := b.station.Reload(station.ReloadRequest{Next: cfg}); err != nil {
+		t.Fatalf("Reload : %v", err)
+	}
+
+	bad := b.post("/api/v1/container-label", `{"seen_weight_g":-5,"key":"01JNEG"}`)
+	bad.Body.Close()
+	if bad.StatusCode != http.StatusBadRequest {
+		t.Fatalf("negative seen weight status = %d, want 400", bad.StatusCode)
+	}
+
+	accepted := decodeStatus[ackDTO](t,
+		b.post("/api/v1/container-label", `{"seen_weight_g":178,"key":"01JCONT1"}`),
+		http.StatusAccepted)
+	if !accepted.Accepted || accepted.JobID == "" {
+		t.Fatalf("accepted ack = %+v", accepted)
+	}
+	b.awaitPrint()
+	jobs := b.printer.Jobs()
+	if len(jobs) != 1 || !jobs[0].Label.Container || jobs[0].Label.GrossWeight != 178 || jobs[0].Label.Barcode != "" {
+		t.Fatalf("printed jobs = %+v", jobs)
+	}
+
+	// Replay with same key returns same ack and does not print twice.
+	replayed := decodeStatus[ackDTO](t,
+		b.post("/api/v1/container-label", `{"seen_weight_g":178,"key":"01JCONT1"}`),
+		http.StatusAccepted)
+	if replayed.JobID != accepted.JobID || len(b.printer.Jobs()) != 1 {
+		t.Fatalf("replay = %+v, jobs=%d", replayed, len(b.printer.Jobs()))
+	}
+
+	b.awaitState(func(s stateDTO) bool { return s.State == "succeeded" })
+	b.feed(0, 2)
+	b.awaitState(func(s stateDTO) bool { return s.State == "idle" })
+
+	empty := decodeStatus[ackDTO](t,
+		b.post("/api/v1/container-label", `{"seen_weight_g":0,"key":"01JEMPTY"}`),
+		http.StatusOK)
+	if empty.Accepted || empty.Code != domain.CodeScaleEmpty {
+		t.Fatalf("empty ack = %+v, want SCALE_EMPTY", empty)
 	}
 }
 

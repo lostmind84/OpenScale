@@ -144,6 +144,31 @@ func (s *Server) tare(w http.ResponseWriter, r *http.Request) {
 	writeAck(w, ack)
 }
 
+// containerLabelRequest is the body of POST /api/v1/container-label (ADR-067).
+type containerLabelRequest struct {
+	SeenWeightG   int64  `json:"seen_weight_g"`
+	ManualWeightG int64  `json:"manual_weight_g"`
+	Key           string `json:"key"`
+}
+
+// containerLabel is POST /api/v1/container-label: prints a barcode-free
+// empty-container tare label when ui.container_label is enabled.
+func (s *Server) containerLabel(w http.ResponseWriter, r *http.Request) {
+	var body containerLabelRequest
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	if body.SeenWeightG < 0 || body.ManualWeightG < 0 {
+		writeProblem(w, http.StatusBadRequest, "", "Le poids du contenant ne peut pas être négatif.")
+		return
+	}
+	s.submit(w, r, domain.ContainerLabelRequested{
+		SeenWeight:   domain.Grams(body.SeenWeightG),
+		ManualWeight: domain.Grams(body.ManualWeightG),
+		Key:          body.Key,
+	}, body.Key)
+}
+
 // reprintRequest is the body of POST /api/v1/reprint.
 type reprintRequest struct {
 	JobID string `json:"job_id"`

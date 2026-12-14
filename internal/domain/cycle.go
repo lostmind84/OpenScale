@@ -227,3 +227,86 @@ func refuseReprint(state State) []Effect {
 		AckEffect{Ack: Ack{Accepted: false, State: state, Message: text}},
 	}
 }
+
+// containerLabel handles a request to print a barcode-free empty-container tare label
+// reading the gross weight directly and ignoring any active tare (ADR-067).
+func containerLabel(m Model, ev ContainerLabelRequested, ctx TransitionContext) (Model, []Effect) {
+	if !ctx.Cfg.UI.ContainerLabel {
+		return m, refuseContainerLabel(m.State, ev.Key,
+			"CONTAINER_LABEL_DISABLED",
+			"L'impression d'étiquette de contenant n'est pas activée sur ce poste.")
+	}
+	if m.State == Succeeded && !m.SucceededAt.IsZero() && ctx.Now.Sub(m.SucceededAt) < ReweighCooldown {
+		return m, refuseContainerLabel(m.State, ev.Key,
+			"REWEIGH_COOLDOWN",
+			"Patientez un instant avant d'imprimer à nouveau.")
+	}
+	gross, source, code, msg := resolveContainerGross(m, ev, ctx)
+	if code != "" {
+		return m, refuseContainerLabel(m.State, ev.Key, code, msg)
+	}
+
+	jobID := deriveJobID(ev.Key, ctx)
+	label := Label{
+		Container:   true,
+		GrossWeight: gross,
+		NetWeight:   gross,
+		JobID:       jobID,
+	}
+	next := m.clear(Printing)
+	next.Label = &label
+	next.JobID = jobID
+	next.IdempotencyKey = ev.Key
+	next.StartedAt = ctx.Now
+	next.Source = source
+	return next, []Effect{
+		PrintEffect{Label: label},
+		AckEffect{Key: ev.Key, Ack: Ack{Accepted: true, State: Printing, JobID: jobID}},
+	}
+}
+
+// resolveContainerGross validates and resolves the live or manual gross weight for a
+// container label without subtracting active tare or applying product MinWeight.
+func resolveContainerGross(m Model, ev ContainerLabelRequested, ctx TransitionContext) (Grams, string, string, string) {
+	if ev.ManualWeight > 0 && (manualOnly(ctx.Cfg) || ((m.State == ScaleLost || m.ScaleOffline) && ctx.Cfg.Scale.ManualEntryAllowed)) {
+		if ev.ManualWeight <= ctx.Cfg.Limits.EmptyMax {
+			return 0, "", CodeScaleEmpty, "Posez votre contenant vide sur la balance."
+		}
+		if ev.ManualWeight > ctx.Cfg.Limits.MaxWeight {
+			return 0, "", CodeWeightTooHigh, DefaultMessage(CodeWeightTooHigh)
+		}
+		return ev.ManualWeight, SourceManual, "", ""
+	}
+	if ctx.LastMeasurement.Timestamp.IsZero() || ctx.MeasurementAge > ctx.Expiry {
+		return 0, "", CodeMeasurementExpired, DefaultMessage(CodeMeasurementExpired)
+	}
+	if ctx.LastMeasurement.Overload {
+		return 0, "", CodeOverload, DefaultMessage(CodeOverload)
+	}
+	gross := ctx.LastMeasurement.Gross
+	if ctx.Cfg.Limits.BasketCheckEnabled && gross >= ctx.Cfg.Limits.BasketMin && gross <= ctx.Cfg.Limits.BasketMax {
+		return 0, "", CodeBasketMissing, DefaultMessage(CodeBasketMissing)
+	}
+	if gross <= ctx.Cfg.Limits.EmptyMax {
+		return 0, "", CodeScaleEmpty, "Posez votre contenant vide sur la balance."
+	}
+	if gross > ctx.Cfg.Limits.MaxWeight {
+		return 0, "", CodeWeightTooHigh, DefaultMessage(CodeWeightTooHigh)
+	}
+	if ev.SeenWeight > 0 && abs(gross-ev.SeenWeight) > ctx.Cfg.Stability.ToleranceGrams {
+		return 0, "", "WEIGHT_CHANGED", "Le poids a changé. Vérifiez le contenant et recommencez."
+	}
+	if blockingStability(ctx.Cfg) && !m.LatchState.Latched {
+		return 0, "", CodeWeightUnstable, DefaultMessage(CodeWeightUnstable)
+	}
+	return gross, SourceScale, "", ""
+}
+
+// refuseContainerLabel emits the warning banner and non-accepted ack without creating a
+// weighing journal row.
+func refuseContainerLabel(state State, key, code, msg string) []Effect {
+	return []Effect{
+		MessageEffect{Level: LevelWarn, Code: code, Text: msg, Duration: RejectMessageDuration},
+		AckEffect{Key: key, Ack: Ack{Accepted: false, State: state, Code: code, Message: msg}},
+	}
+}

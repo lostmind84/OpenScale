@@ -49,6 +49,7 @@ func TestModelClearKeepsWhatOutlivesACycle(t *testing.T) {
 		Diagnostics: []Diagnostic{{Code: CodeZeroPrice}},
 		LatchState:  LatchState{Latched: true, Gross: 1236},
 		LastLabel:   &label, LastPrintedAt: origin, SucceededAt: origin, Reprinted: true,
+		ScaleOffline: true,
 	}
 	got := m.clear(Idle)
 
@@ -61,6 +62,9 @@ func TestModelClearKeepsWhatOutlivesACycle(t *testing.T) {
 	if got.LastLabel != &label || !got.LastPrintedAt.Equal(origin) || !got.Reprinted {
 		t.Error("clear forgot the reprint bar")
 	}
+	if !got.ScaleOffline {
+		t.Error("clear forgot ScaleOffline across manual cycle during outage")
+	}
 	if !got.LatchState.Latched || got.LatchState.Gross != 1236 {
 		t.Error("clear forgot the latch, which describes the plate and not the cycle")
 	}
@@ -70,7 +74,7 @@ func TestModelClearKeepsWhatOutlivesACycle(t *testing.T) {
 // lives at: one function folds measurements, and it cannot reach LatchedWeight.
 func TestModelFoldNeverWritesTheFrozenWeight(t *testing.T) {
 	frozen := Measurement{Gross: 1236, Stability: Stable, Timestamp: origin, Seq: 3}
-	m := Model{State: Printing, LatchedWeight: frozen}
+	m := Model{State: Printing, LatchedWeight: frozen, ScaleOffline: true}
 	policy := DefaultStabilityPolicy()
 	for i := 1; i <= 50; i++ {
 		m = m.fold(Measurement{
@@ -79,6 +83,9 @@ func TestModelFoldNeverWritesTheFrozenWeight(t *testing.T) {
 		}, policy)
 		if m.LatchedWeight != frozen {
 			t.Fatalf("fold %d wrote the frozen weight: %+v", i, m.LatchedWeight)
+		}
+		if m.ScaleOffline {
+			t.Fatalf("fold %d kept ScaleOffline after live measurement", i)
 		}
 	}
 }

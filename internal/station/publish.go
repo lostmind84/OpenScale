@@ -175,7 +175,7 @@ func (h *Hub) scaleHealth(cfg domain.Config) ScaleHealth {
 	median, measured := h.rate.Median()
 	tooSlow, _ := h.rate.RateIsTooSlow(cfg.Stability)
 	return ScaleHealth{
-		Connected:    h.model.State != domain.ScaleLost,
+		Connected:    h.model.State != domain.ScaleLost && !h.model.ScaleOffline,
 		Median:       median,
 		Observations: h.rate.Observations(),
 		Provisional:  !measured,

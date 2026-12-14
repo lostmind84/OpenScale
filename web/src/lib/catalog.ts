@@ -89,6 +89,11 @@ export interface Presentation {
    * défilement vertical et clavier virtuel AZERTY intégré). Défaut `false` (ADR-066).
    */
   touch_mode?: boolean
+  /**
+   * Affiche un bouton dédié « Étiquette » à côté de TARE pour imprimer le poids brut
+   * d’un contenant vide sans code-barres. Défaut `false` (ADR-067).
+   */
+  container_label?: boolean
 }
 
 /** Le corps de `GET /api/v1/catalog`. */

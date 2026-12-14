@@ -14,7 +14,7 @@ import "time"
 //
 // What it dispatches to is one file per half of a weighing: transition_weighing.go
 // for the states a cycle is built up in, transition_outcome.go for the ones it ends
-// in. The sixteen states are state.go, the thirteen events events.go, the eight
+// in. The sixteen states are state.go, the fifteen events events.go, the eight
 // effects effects.go.
 
 // MaxArmingTime bounds the ProductArmed state, and it is a CONSTANT OF THE CODE
@@ -73,7 +73,7 @@ const (
 // access, no I/O. It is the single most important design decision of the domain,
 // because it makes the machine replayable offline from the journal.
 //
-// It NEVER PANICS, for any of the sixteen states times thirteen events, whatever
+// It NEVER PANICS, for any of the sixteen states times fifteen events, whatever
 // the configuration and whether the catalog is nil (invariant 5 of §6.7). An
 // unknown state or an event a state has nothing to say about leaves the model
 // untouched and produces no effect; the Hub's end-of-cycle safety net is what
@@ -160,6 +160,7 @@ func loseScale(m Model, ev ScaleDisconnected) (Model, []Effect) {
 		detail = ev.Err.Error()
 	}
 	next := m.clear(ScaleLost)
+	next.ScaleOffline = true
 	return next, []Effect{
 		MessageEffect{
 			Level: LevelError, Code: "ERR-SCL-02",

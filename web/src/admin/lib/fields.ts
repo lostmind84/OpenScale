@@ -31,6 +31,7 @@ export const FIELD_LABELS: Readonly<Record<string, string>> = {
   'ui.grid_columns': 'Colonnes de la grille',
   'ui.min_products_for_chip': 'Articles minimum pour afficher une catégorie',
   'ui.touch_mode': 'Mode écran tactile',
+  'ui.container_label': 'Étiquette de contenant vide',
 
   'scale.type': 'Protocole de la balance',
   'scale.present': 'Ce poste a une balance',

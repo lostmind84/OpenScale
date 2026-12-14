@@ -2,15 +2,15 @@ package domain
 
 import "time"
 
-// This file holds the thirteen events -- everything that can happen to the station
+// This file holds the fifteen events -- everything that can happen to the station
 // -- and nothing else. What each state answers them with is transition_weighing.go
 // and transition_outcome.go.
 
 // Event is one thing that happened to the station.
 //
 // The set is CLOSED, and the unexported method is what closes it: no package
-// outside this one can add a fourteenth event, so the exhaustive test of §6.7 --
-// sixteen states times thirteen events -- stays exhaustive by construction.
+// outside this one can add a sixteenth event, so the exhaustive test of §6.7 --
+// sixteen states times fifteen events -- stays exhaustive by construction.
 //
 // UnitsConfirmed is ABSENT for the same reason EnteringUnits is (ADR-023): it was
 // emitted by a full-screen keypad that no longer exists.
@@ -68,6 +68,14 @@ type ProductTapped struct {
 // It carries NOTHING and it is INERT in the fifteen other states: a configuration saved
 // while a customer is mid-cycle must not touch the weighing under their finger.
 type ConfigurationRepaired struct{}
+
+// ContainerLabelRequested asks to print an empty-container tare label carrying
+// only the gross weight in grams, with no barcode and no weighing row (ADR-067).
+type ContainerLabelRequested struct {
+	SeenWeight   Grams
+	ManualWeight Grams
+	Key          string
+}
 
 // TareTapped opens the tare keypad.
 type TareTapped struct{}
@@ -131,17 +139,18 @@ type Dismiss struct{}
 // tick, so a lost tick can no longer under-count an age.
 type Tick struct{}
 
-func (MeasurementReceived) event()   {}
-func (ScaleDisconnected) event()     {}
-func (ScaleReconnected) event()      {}
-func (ProductTapped) event()         {}
-func (TareTapped) event()            {}
-func (TareConfirmed) event()         {}
-func (ManualWeightConfirmed) event() {}
-func (PrintFinished) event()         {}
-func (ReprintRequested) event()      {}
-func (CatalogReady) event()          {}
-func (Cancel) event()                {}
-func (Dismiss) event()               {}
-func (Tick) event()                  {}
-func (ConfigurationRepaired) event() {}
+func (MeasurementReceived) event()     {}
+func (ScaleDisconnected) event()       {}
+func (ScaleReconnected) event()        {}
+func (ProductTapped) event()           {}
+func (TareTapped) event()              {}
+func (TareConfirmed) event()           {}
+func (ManualWeightConfirmed) event()   {}
+func (PrintFinished) event()           {}
+func (ReprintRequested) event()        {}
+func (CatalogReady) event()            {}
+func (Cancel) event()                  {}
+func (Dismiss) event()                 {}
+func (Tick) event()                    {}
+func (ConfigurationRepaired) event()   {}
+func (ContainerLabelRequested) event() {}
