@@ -242,34 +242,117 @@ func TestTransitionNeverChangesTheFrozenWeightAfterValidating(t *testing.T) {
 	}
 }
 
-// TestTransitionHasNoCycleWithoutIdle is invariant 4 of §6.7: no burst of labels on
-// one bag. The plate has to come back to the empty band, which is the signal the
-// machine already owns.
+// TestTransitionHasNoCycleWithoutIdle is invariant 4 of §6.7 (amended by ADR-066):
+// no burst of labels during ReweighCooldown, immediate return to Idle when the bag
+// leaves even inside the cooldown, and deliberate re-weighing allowed after
+// ReweighCooldown without forcing the customer to lift the bag.
 func TestTransitionHasNoCycleWithoutIdle(t *testing.T) {
 	r := nominalCycle(t)
 
+	// nominalCycle finishes PrintFinished at 430 ms; taps inside ReweighCooldown
+	// (430 ms + 1 500 ms = 1 930 ms) must print nothing.
 	for i := 1; i <= 4; i++ {
-		effects := r.at(time.Duration(1000+i*100)*time.Millisecond).tap("894", "01J-BURST")
+		effects := r.at(time.Duration(500+i*250)*time.Millisecond).tap("894", "01J-BURST")
 		if n := countEffect[PrintEffect](effects); n != 0 {
-			t.Fatalf("tap %d printed %d labels without the bag ever leaving the plate", i, n)
+			t.Fatalf("tap %d printed %d labels inside ReweighCooldown", i, n)
 		}
 		if r.m.State != Succeeded {
 			t.Fatalf("tap %d moved the station to %s", i, r.m.State)
 		}
 	}
 
-	// The bag leaves: THAT is what ends the cycle.
-	r.at(2*time.Second).measure(0, Stable)
+	// The bag leaves even inside ReweighCooldown: THAT immediately ends the cycle.
+	r.at(1600*time.Millisecond).measure(0, Stable)
 	if r.m.State != Idle {
 		t.Fatalf("an empty plate reached %s, want idle", r.m.State)
 	}
-	if r.m.CurrentProduct != nil || r.m.Label != nil || r.m.LatchedWeight.Gross != 0 {
+	if r.m.CurrentProduct != nil || r.m.Label != nil || r.m.LatchedWeight.Gross != 0 || !r.m.SucceededAt.IsZero() {
 		t.Fatalf("the model was not reset on the way back to idle: %+v", r.m)
 	}
 
 	r.at(3*time.Second).measure(2400, Stable)
 	if n := countEffect[PrintEffect](r.at(3500*time.Millisecond).tap("894", "01J-NEXT")); n != 1 {
 		t.Fatalf("the next customer got %d labels, want 1", n)
+	}
+}
+
+// TestTransitionReweighFromSucceededWithoutLiftingTheBag verifies ADR-066: once
+// ReweighCooldown has elapsed, a customer may print another product (or the same
+// product again), or adjust tare, without removing the bag from the plate.
+func TestTransitionReweighFromSucceededWithoutLiftingTheBag(t *testing.T) {
+	second := machineGarlic(t)
+	second.ID, second.Name = "973", "PATATE DOUCE SAF"
+	second.Reference = mustCompose(t, "049310000000")
+	second.UnitPrice = 467
+
+	r := newRun(t)
+	r.ctx.Catalog = NewCatalog([]Product{machineGarlic(t), second}, nil)
+	r.at(0).send(TareTapped{})
+	r.at(100 * time.Millisecond).send(TareConfirmed{Tare: 14})
+	r.at(200*time.Millisecond).measure(1236, Stable)
+	effects := r.at(400*time.Millisecond).tap("894", "01J-FIRST")
+	firstPrint, ok := findEffect[PrintEffect](effects)
+	if !ok {
+		t.Fatalf("first print missing: %s", r.m.State)
+	}
+	r.at(430 * time.Millisecond).send(PrintFinished{JobID: firstPrint.Label.JobID})
+	if r.m.State != Succeeded {
+		t.Fatalf("state = %s, want succeeded", r.m.State)
+	}
+
+	// Just before ReweighCooldown ends (430 + 1499 = 1929 ms): rejected as burst.
+	r.at(1800*time.Millisecond).measure(1236, Stable)
+	if n := countEffect[PrintEffect](r.at(1929*time.Millisecond).tap("973", "01J-TOO-SOON")); n != 0 {
+		t.Fatal("re-weigh before ReweighCooldown printed a label")
+	}
+
+	// At ReweighCooldown (1930 ms): tapping another product prints with the preserved tare.
+	effects = r.at(1930*time.Millisecond).tap("973", "01J-SECOND")
+	secondPrint, ok := findEffect[PrintEffect](effects)
+	if !ok || secondPrint.Reprint {
+		t.Fatalf("second product from Succeeded failed: state=%s effects=%#v", r.m.State, effects)
+	}
+	if secondPrint.Label.Product.ID != "973" || secondPrint.Label.Tare != 14 || secondPrint.Label.NetWeight != 1222 {
+		t.Fatalf("second label = %+v, want product 973 tare 14 net 1222", secondPrint.Label)
+	}
+	r.at(2000 * time.Millisecond).send(PrintFinished{JobID: secondPrint.Label.JobID})
+
+	// Same product again after cooldown prints a fresh label (not a reprint).
+	r.at(3500*time.Millisecond).measure(1236, Stable)
+	effects = r.at(3600*time.Millisecond).tap("973", "01J-SAME")
+	samePrint, ok := findEffect[PrintEffect](effects)
+	if !ok || samePrint.Reprint || samePrint.Label.JobID != "01J-SAME" {
+		t.Fatalf("same product after cooldown = %+v (ok=%v)", samePrint, ok)
+	}
+	r.at(3700 * time.Millisecond).send(PrintFinished{JobID: samePrint.Label.JobID})
+
+	// A reprint also resets SucceededAt cooldown without extending LastPrintedAt.
+	originalPrintedAt := r.m.LastPrintedAt
+	reprintEffects := r.at(6 * time.Second).send(ReprintRequested{Key: "01J-REPRINT"})
+	reprintJob, ok := findEffect[PrintEffect](reprintEffects)
+	if !ok || !reprintJob.Reprint {
+		t.Fatalf("reprint failed: %#v", reprintEffects)
+	}
+	r.at(6100 * time.Millisecond).send(PrintFinished{JobID: reprintJob.Label.JobID})
+	if !r.m.LastPrintedAt.Equal(originalPrintedAt) {
+		t.Errorf("reprint extended LastPrintedAt: got %v, want %v", r.m.LastPrintedAt, originalPrintedAt)
+	}
+	r.at(7000*time.Millisecond).measure(1236, Stable)
+	if n := countEffect[PrintEffect](r.at(7100*time.Millisecond).tap("894", "01J-POST-REPRINT-EARLY")); n != 0 {
+		t.Fatal("re-weigh allowed before ReweighCooldown after reprint")
+	}
+
+	// Safeguards still run when re-weighing from Succeeded (stale measurement -> Rejected).
+	r.at(20*time.Second).tap("894", "01J-EXPIRED")
+	if r.m.State != Rejected {
+		t.Fatalf("stale measurement from Succeeded reached %s, want rejected", r.m.State)
+	}
+
+	// TareTapped from Succeeded opens EnteringTare without lifting the bag.
+	r = nominalCycle(t)
+	r.at(500 * time.Millisecond).send(TareTapped{})
+	if r.m.State != EnteringTare {
+		t.Fatalf("TareTapped from Succeeded reached %s, want entering_tare", r.m.State)
 	}
 }
 

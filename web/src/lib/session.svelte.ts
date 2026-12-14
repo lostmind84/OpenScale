@@ -21,6 +21,8 @@ const DEFAULT_PRESENTATION: Presentation = {
   // Le défaut livré, comme le défaut du poste : sans catalogue encore reçu, la barre
   // du squelette n'a aucun seuil de POSTE à appliquer (ADR-059).
   min_products_for_chip: MIN_PRODUCTS_FOR_CHIP,
+  // Faux par défaut : un poste sans écran tactile reste en mode souris et clavier physique.
+  touch_mode: false,
 }
 
 /**

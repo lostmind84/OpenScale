@@ -407,6 +407,13 @@
       on={draft.flag('network.admin_on_lan')}
       onchange={(on) => draft.set('network.admin_on_lan', on)}
     />
+    <Toggle
+      path="ui.touch_mode"
+      label="Mode écran tactile"
+      hint="Coché, le défilement au doigt dans la grille n’imprime pas par erreur et la recherche ouvre un clavier virtuel à l’écran. Laissez décoché sur un poste piloté à la souris et au clavier physique."
+      on={draft.flag('ui.touch_mode')}
+      onchange={(on) => draft.set('ui.touch_mode', on)}
+    />
     <dl class="identity">
       <dt>Empreinte de la configuration en service</dt>
       <dd data-fingerprint>{health.config_fingerprint}</dd>

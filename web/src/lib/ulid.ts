@@ -4,7 +4,7 @@ const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 /**
  * Generates the idempotency key of one tap.
  *
- * One key per `pointerdown`, and the Hub keeps the last 32: a double tap, a
+ * One key per validated tap (`click`), and the Hub keeps the last 32: a double tap, a
  * network replay or a browser retry then yield ONE label, because the second
  * command replays the acknowledgement and executes nothing (§4, §13.2).
  *

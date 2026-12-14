@@ -250,6 +250,10 @@ type UIConfig struct {
 	// stay in « Tout » and stay searchable. What really takes products off a screen is
 	// categories[].visible, and the two are not the same decision.
 	MinProductsForChip int `json:"min_products_for_chip"`
+	// TouchMode enables touchscreen swipe protection, vertical pan/drag-scroll, and the
+	// built-in AZERTY search keyboard on the client screen (ADR-066). Default false
+	// preserves mouse and physical-keyboard stations unchanged.
+	TouchMode bool `json:"touch_mode"`
 }
 
 // ScaleConfig is the weighing device of this station.

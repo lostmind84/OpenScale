@@ -238,3 +238,31 @@ func TestTareUpdatesSnapshotNetWeightAndClearsRefusalBanner(t *testing.T) {
 		t.Fatalf("after fix weight = %+v, want tare 14 net 38", after.Weight)
 	}
 }
+
+// TestLeavingSucceededClearsSuccessBanner ensures that opening tare or starting a
+// new weighing directly from Succeeded clears the previous « Étiquette envoyée. »
+// banner immediately.
+func TestLeavingSucceededClearsSuccessBanner(t *testing.T) {
+	b := newBench(t)
+	b.feed(1236, 2)
+	b.tap("first-print", 1236)
+	b.awaitJournal()
+	b.tick()
+
+	s := b.hub.State()
+	if s.State != domain.Succeeded || s.Message == nil {
+		t.Fatalf("expected Succeeded with banner, got state=%s message=%v", s.State, s.Message)
+	}
+
+	if _, err := b.hub.Submit(context.Background(), domain.TareTapped{}, ""); err != nil {
+		t.Fatalf("TareTapped from Succeeded: %v", err)
+	}
+	b.tick()
+	after := b.hub.State()
+	if after.State != domain.EnteringTare {
+		t.Fatalf("state = %s, want entering_tare", after.State)
+	}
+	if after.Message != nil {
+		t.Fatalf("stale success banner survived transition out of Succeeded: %+v", after.Message)
+	}
+}

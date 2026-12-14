@@ -282,6 +282,9 @@ func TestThePresentationDigestFollowsThePresentationAndNothingElse(t *testing.T)
 		"les tuiles à l'unité": func(c *domain.Config) {
 			c.UI.ShowByUnitProducts = !c.UI.ShowByUnitProducts
 		},
+		"le mode écran tactile": func(c *domain.Config) {
+			c.UI.TouchMode = !c.UI.TouchMode
+		},
 		"le passage au mono-tarif": func(c *domain.Config) {
 			c.Pricing = domain.SingleTierRules()
 		},
@@ -615,5 +618,31 @@ func TestThePresentationDigestMovesWhenPricingSwitchesToSingleTier(t *testing.T)
 	}
 	if len(afterPage.Products[0].Prices) != 1 {
 		t.Fatalf("prix par tuile = %+v, attendu 1 seul", afterPage.Products[0].Prices)
+	}
+}
+
+// TestTouchModeTravelsWithTheCatalogAndMovesTheDigest verifies that ui.touch_mode is
+// exposed in presentation and triggers a client catalog reload via presentation_digest.
+func TestTouchModeTravelsWithTheCatalogAndMovesTheDigest(t *testing.T) {
+	b := newBench(t)
+
+	beforePage := decodeStatus[catalogDTO](t, b.get("/api/v1/catalog"), http.StatusOK)
+	if beforePage.Options.TouchMode {
+		t.Fatal("presentation.touch_mode = true par défaut, attendu false")
+	}
+	beforeDigest := b.state().PresentationDigest
+
+	cfg := b.hub.Config()
+	cfg.UI.TouchMode = true
+	if _, err := b.station.Reload(station.ReloadRequest{Next: cfg}); err != nil {
+		t.Fatalf("Reload : %v", err)
+	}
+
+	if afterDigest := b.state().PresentationDigest; afterDigest == beforeDigest {
+		t.Fatalf("presentation_digest inchangé (%q) après activation de ui.touch_mode", afterDigest)
+	}
+	afterPage := decodeStatus[catalogDTO](t, b.get("/api/v1/catalog"), http.StatusOK)
+	if !afterPage.Options.TouchMode {
+		t.Fatal("presentation.touch_mode = false après activation, attendu true")
 	}
 }
