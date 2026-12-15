@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sync"
 
 	"openscale/internal/platform"
 	"openscale/internal/station/ports"
@@ -78,6 +79,7 @@ type Status struct {
 // It owns no goroutine: the daily poll lives in internal/station, on the injected
 // clock, because that is where a bounded, cancellable worker belongs.
 type Service struct {
+	mu        sync.Mutex
 	Clock     ports.Clock
 	State     State
 	Stager    Stager
@@ -86,6 +88,8 @@ type Service struct {
 	Supported bool
 	Paths     Paths
 
+	// OnOutcome is called once when ConsumeOutcome archives a fresh update report.
+	OnOutcome func(Outcome)
 	// Applier is what actually starts the swap: platform.ApplyUpdate in
 	// production, a func that records in a test.
 	Applier func(platform.UpdateSpec) error
@@ -115,9 +119,25 @@ func (s *Service) Check(ctx context.Context, repository string) (Check, error) {
 	return check, nil
 }
 
+// ConsumeOutcome consumes any pending outcome.json report exactly once, clearing
+// pending.json and notifying OnOutcome outside the lock.
+func (s *Service) ConsumeOutcome() (Outcome, bool, error) {
+	s.mu.Lock()
+	outcome, found, err := s.State.TakeOutcome()
+	s.mu.Unlock()
+	if err == nil && found && s.OnOutcome != nil {
+		s.OnOutcome(outcome)
+	}
+	return outcome, found, err
+}
+
 // Status answers the screen FROM WHAT IS ON DISK, without polling: the page has
-// to draw instantly, and the poll has its own worker.
+// to draw instantly, and the poll has its own worker. It consumes any fresh
+// outcome.json written after startup (e.g. by update.ps1) first.
 func (s *Service) Status(repository string) (Status, error) {
+	if _, _, err := s.ConsumeOutcome(); err != nil {
+		return Status{}, err
+	}
 	status := Status{
 		Running: s.Running.String(), Repository: repository, Supported: s.Supported,
 	}
@@ -206,9 +226,12 @@ func (s *Service) Apply(ctx context.Context, repository, wanted string) error {
 	return nil
 }
 
-// refuseIfSwapInFlight refuses a second swap, and unwalls a station stuck behind
-// one that will never report.
+// refuseIfSwapInFlight refuses a second swap, after consuming any finished
+// outcome.json and clearing a pending swap that is stale or already running.
 func (s *Service) refuseIfSwapInFlight() error {
+	if _, _, err := s.ConsumeOutcome(); err != nil {
+		return err
+	}
 	pending, found, err := s.State.ReadPending()
 	if err != nil {
 		return err
@@ -216,14 +239,10 @@ func (s *Service) refuseIfSwapInFlight() error {
 	if !found {
 		return nil
 	}
-	if !pending.Stale(s.Clock.Now()) {
-		return ErrAlreadyRunning
+	if pending.Stale(s.Clock.Now()) || (pending.To != "" && pending.To == s.Running.String()) {
+		return s.State.ClearPending()
 	}
-	// Measured on the bench, 29/07/2026: a script that never starts leaves Start()
-	// returning nil, so pending.json is written and no outcome.json ever arrives.
-	// Refusing here forever would wall the station shut on the strength of a swap
-	// that did nothing and said nothing.
-	return s.State.ClearPending()
+	return ErrAlreadyRunning
 }
 
 // worthInstalling reports a version a station should be offered: newer than what

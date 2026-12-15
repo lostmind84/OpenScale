@@ -2,10 +2,12 @@ package update
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -394,5 +396,104 @@ func TestTakeOutcomeAtStartupIsWhatTheStationTellsAfterwards(t *testing.T) {
 	}
 	if !status.HasOutcome || status.Outcome.ExitCode != 10 {
 		t.Errorf("compte rendu servi à l'écran = %+v", status.Outcome)
+	}
+}
+
+// TestStatusAndApplyConsumeOutcomeWrittenAfterStartup verifies that outcome.json
+// written after service startup (including with a PowerShell 5.1 UTF-8 BOM) is archived
+// cleanly, clears pending.json, notifies OnOutcome once, and unblocks subsequent updates.
+func TestStatusAndApplyConsumeOutcomeWrittenAfterStartup(t *testing.T) {
+	b := newServiceBench(t, stubGuard{allow: true})
+	var notified int
+	b.service.OnOutcome = func(out Outcome) {
+		notified++
+		if out.To != "2.0.3" {
+			t.Errorf("OnOutcome To = %q, want 2.0.3", out.To)
+		}
+	}
+
+	if err := b.service.State.WritePending(Pending{
+		Tag: "2.0.3", To: "2.0.3", From: "2.0.2", StartedAt: b.clock.Now(),
+	}); err != nil {
+		t.Fatalf("WritePending : %v", err)
+	}
+	raw, err := json.Marshal(Outcome{
+		Status: StatusSucceeded, ExitCode: 0, From: "2.0.2", To: "2.0.3",
+		FinishedAt: b.clock.Now(),
+	})
+	if err != nil {
+		t.Fatalf("json.Marshal : %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(b.dir, "outcome.json"), append(append([]byte(nil), bomUTF8...), raw...), 0o644); err != nil {
+		t.Fatalf("WriteFile : %v", err)
+	}
+
+	status, err := b.service.Status("lostmind84/OpenScale")
+	if err != nil {
+		t.Fatalf("Status : %v", err)
+	}
+	if !status.HasOutcome || status.Outcome.Status != StatusSucceeded || status.Outcome.To != "2.0.3" {
+		t.Fatalf("status.Outcome = %+v (has=%v)", status.Outcome, status.HasOutcome)
+	}
+	if notified != 1 {
+		t.Fatalf("OnOutcome appelé %d fois, attendu 1", notified)
+	}
+	if _, found, err := b.service.State.ReadPending(); err != nil || found {
+		t.Fatalf("pending.json survit : found=%v err=%v", found, err)
+	}
+	if err := b.service.Apply(context.Background(), "lostmind84/OpenScale", "2.1.0"); err != nil {
+		t.Fatalf("Apply après outcome : %v", err)
+	}
+	if len(b.started) != 1 {
+		t.Fatalf("%d bascule(s) lancée(s), attendu 1", len(b.started))
+	}
+}
+
+// TestApplyClearsPendingWhenRunningBinaryAlreadyMatchesTarget prevents a leftover
+// pending.json whose To matches the currently running version from blocking new updates.
+func TestApplyClearsPendingWhenRunningBinaryAlreadyMatchesTarget(t *testing.T) {
+	b := newServiceBench(t, stubGuard{allow: true})
+	if err := b.service.State.WritePending(Pending{
+		Tag: "v2.0.3", To: "2.0.3", From: "2.0.2", StartedAt: b.clock.Now(),
+	}); err != nil {
+		t.Fatalf("WritePending : %v", err)
+	}
+
+	if err := b.service.Apply(context.Background(), "lostmind84/OpenScale", "2.1.0"); err != nil {
+		t.Fatalf("Apply : %v", err)
+	}
+	if len(b.started) != 1 {
+		t.Fatalf("%d bascule(s), attendu 1", len(b.started))
+	}
+}
+
+// TestConcurrentStatusCallsConsumeOutcomeOnce exercises ConsumeOutcome locking under -race.
+func TestConcurrentStatusCallsConsumeOutcomeOnce(t *testing.T) {
+	b := newServiceBench(t, stubGuard{allow: true})
+	var mu sync.Mutex
+	notified := 0
+	b.service.OnOutcome = func(Outcome) {
+		mu.Lock()
+		notified++
+		mu.Unlock()
+	}
+	writeOutcomeFile(t, b.dir, Outcome{
+		Status: StatusSucceeded, ExitCode: 0, From: "2.0.2", To: "2.0.3",
+		FinishedAt: b.clock.Now(),
+	})
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := b.service.Status("lostmind84/OpenScale"); err != nil {
+				t.Errorf("Status concurrent : %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+	if notified != 1 {
+		t.Fatalf("OnOutcome appelé %d fois sous concurrence, attendu 1", notified)
 	}
 }

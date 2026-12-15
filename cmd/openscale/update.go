@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 
+	"openscale/internal/domain"
 	"openscale/internal/platform"
 	"openscale/internal/station"
 	"openscale/internal/station/ports"
@@ -34,7 +36,57 @@ func (f guardFunc) DowntimeGuard() (bool, string) { return f() }
 //   - a platform with no swap. platform.ApplyUpdate answers ErrUpdateUnsupported
 //     off Windows, and a screen that discovered that only at the last click would
 //     have let a volunteer confirm an irreversible-looking act for nothing.
-func newUpdateService(clock ports.Clock, guard update.Guard, dataDir string) *update.Service {
+func absOrClean(p string) string {
+	if p == "" {
+		return ""
+	}
+	if abs, err := filepath.Abs(p); err == nil {
+		return abs
+	}
+	return filepath.Clean(p)
+}
+
+// updatePaths computes the three absolute directories update.ps1 expects:
+// InstallDir holds openscale.exe, DataRoot is the parent root holding config.json
+// and data\ (matching common.ps1:Get-OpenScalePaths), and UpdatesDir lives under dataDir.
+func updatePaths(binaryPath, configPath, dataDir string) update.Paths {
+	absBin := absOrClean(binaryPath)
+	absCfg := absOrClean(configPath)
+	absData := absOrClean(dataDir)
+	dataRoot := filepath.Dir(absCfg)
+	if absCfg == "" || dataRoot == "." {
+		dataRoot = filepath.Dir(absData)
+	}
+	return update.Paths{
+		InstallDir: filepath.Dir(absBin),
+		DataRoot:   dataRoot,
+		UpdatesDir: filepath.Join(absData, "updates"),
+	}
+}
+
+// logUpdateOutcome writes a French technical log entry for a completed update report.
+func logUpdateOutcome(log ports.TechnicalLog, outcome update.Outcome) {
+	if log == nil {
+		return
+	}
+	level := domain.LevelWarn
+	msg := fmt.Sprintf("Mise à jour %s → %s : %s.", outcome.From, outcome.To, outcome.Status)
+	switch outcome.Status {
+	case update.StatusSucceeded:
+		level = domain.LevelInfo
+		msg = fmt.Sprintf("Mise à jour réussie (%s → %s).", outcome.From, outcome.To)
+	case update.StatusRolledBack:
+		msg = fmt.Sprintf("Mise à jour %s → %s annulée : version précédente restaurée.", outcome.From, outcome.To)
+	case update.StatusRolledBackUnhealthy:
+		level = domain.LevelError
+		msg = fmt.Sprintf("Mise à jour %s → %s échouée : le poste n'a pas redémarré.", outcome.From, outcome.To)
+	case update.StatusNotStarted:
+		msg = fmt.Sprintf("Mise à jour %s → %s non démarrée : rien n'a été remplacé.", outcome.From, outcome.To)
+	}
+	log.Technical(level, "system", "", msg, outcome.Reason)
+}
+
+func newUpdateService(clock ports.Clock, guard update.Guard, configPath, dataDir string, onOutcome func(update.Outcome)) *update.Service {
 	running, err := update.ParseVersion(version)
 	if err != nil {
 		return nil
@@ -49,20 +101,17 @@ func newUpdateService(clock ports.Clock, guard update.Guard, dataDir string) *up
 	if err != nil {
 		return nil
 	}
-	updatesDir := filepath.Join(dataDir, "updates")
+	paths := updatePaths(binary, configPath, dataDir)
 	return &update.Service{
 		Clock:     clock,
-		State:     update.State{Dir: updatesDir},
-		Stager:    update.Stager{Dir: updatesDir, Platform: releasePlatform(), Client: update.AssetClient()},
+		State:     update.State{Dir: paths.UpdatesDir},
+		Stager:    update.Stager{Dir: paths.UpdatesDir, Platform: releasePlatform(), Client: update.AssetClient()},
 		Guard:     guard,
 		Running:   running,
 		Supported: true,
-		Paths: update.Paths{
-			InstallDir: filepath.Dir(binary),
-			DataRoot:   dataDir,
-			UpdatesDir: updatesDir,
-		},
-		Applier: platform.ApplyUpdate,
+		Paths:     paths,
+		OnOutcome: onOutcome,
+		Applier:   platform.ApplyUpdate,
 	}
 }
 

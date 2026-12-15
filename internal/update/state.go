@@ -1,6 +1,7 @@
 package update
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,10 @@ import (
 	"sort"
 	"time"
 )
+
+// bomUTF8 is the UTF-8 byte order mark emitted by Windows PowerShell 5.1 when
+// Set-Content -Encoding UTF8 writes outcome.json.
+var bomUTF8 = []byte{0xEF, 0xBB, 0xBF}
 
 // The four values update.ps1 writes into outcome.json, and which the screen turns
 // into four different sentences.
@@ -168,6 +173,7 @@ func (s State) LastOutcome() (Outcome, bool, error) {
 	if err != nil {
 		return Outcome{}, false, err
 	}
+	raw = bytes.TrimPrefix(raw, bomUTF8)
 	var outcome Outcome
 	if err := json.Unmarshal(raw, &outcome); err != nil {
 		return Outcome{}, false, err
@@ -213,6 +219,7 @@ func (s State) read(name string, into any) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	raw = bytes.TrimPrefix(raw, bomUTF8)
 	if err := json.Unmarshal(raw, into); err != nil {
 		return false, fmt.Errorf("update: %s illisible: %w", name, err)
 	}

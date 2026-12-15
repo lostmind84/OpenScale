@@ -115,13 +115,19 @@ function Write-Outcome {
     database_backups = @($DatabaseBackups)
     finished_at      = (Get-Date).ToString('o')
   }
-  $directory = Split-Path -Parent $OutcomePath
+  $resolved = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutcomePath)
+  $directory = Split-Path -Parent $resolved
   if ($directory -and -not (Test-Path $directory)) {
     New-Item -ItemType Directory -Path $directory -Force | Out-Null
   }
   # ConvertTo-Json rend « [] » pour un tableau vide et « null » pour $null : le tableau
   # forcé plus haut est ce qui évite au poste de lire null là où il attend une liste.
-  $report | ConvertTo-Json -Depth 3 | Set-Content -Path $OutcomePath -Encoding UTF8
+  # Écriture UTF-8 sans BOM + renommage atomique : Set-Content -Encoding UTF8 en PowerShell
+  # 5.1 émet un BOM rejeté par json.Unmarshal côté Go, et une lecture concurrente par
+  # openscale.exe ne doit jamais voir un fichier partiellement écrit.
+  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  [System.IO.File]::WriteAllText("$resolved.tmp", ($report | ConvertTo-Json -Depth 3), $utf8NoBom)
+  Move-Item -Path "$resolved.tmp" -Destination $resolved -Force
 }
 
 $paths = if ($requestedInstallDir -and $requestedDataRoot) { Get-OpenScalePaths -InstallDir $requestedInstallDir -DataRoot $requestedDataRoot }
