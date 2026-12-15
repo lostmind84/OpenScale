@@ -159,3 +159,21 @@ func TestUpdateScriptsMigrateTheConfigurationAfterTheHealthCheck(t *testing.T) {
 		})
 	}
 }
+
+// TestWriteOutcomeUsesUTF8WithoutBOMAndAtomicMove guards Write-Outcome against PowerShell 5.1
+// emitting a UTF-8 BOM or exposing a partially written outcome.json to openscale.exe.
+func TestWriteOutcomeUsesUTF8WithoutBOMAndAtomicMove(t *testing.T) {
+	updater := codeOnly(readFile(t, filepath.Join("windows", "update.ps1")))
+	for _, needle := range []string{
+		"UTF8Encoding($false)",
+		"WriteAllText",
+		"Move-Item",
+	} {
+		if !strings.Contains(updater, needle) {
+			t.Errorf("Write-Outcome dans update.ps1 ne contient pas %q", needle)
+		}
+	}
+	if strings.Contains(updater, "Set-Content -Path $OutcomePath -Encoding UTF8") {
+		t.Error("Write-Outcome utilise encore Set-Content -Encoding UTF8 (émet un BOM sous PowerShell 5.1)")
+	}
+}

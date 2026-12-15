@@ -238,3 +238,42 @@ func TestTheCheckSurvivesARestart(t *testing.T) {
 		t.Errorf("sondage relu = %+v", check)
 	}
 }
+
+// TestTakeOutcomeAndLastOutcomeTolerateUTF8BOM verifies that a PowerShell 5.1 UTF-8 BOM
+// on outcome.json does not prevent decoding or clearing pending.json.
+func TestTakeOutcomeAndLastOutcomeTolerateUTF8BOM(t *testing.T) {
+	dir := t.TempDir()
+	state := State{Dir: dir}
+	if err := state.WritePending(Pending{
+		Tag: "1.6.1", To: "1.6.1", From: "1.6.0", StartedAt: benchEpoch,
+	}); err != nil {
+		t.Fatalf("WritePending : %v", err)
+	}
+	raw, err := json.Marshal(Outcome{
+		Status: StatusSucceeded, ExitCode: 0, From: "1.6.0", To: "1.6.1",
+		FinishedAt: benchEpoch,
+	})
+	if err != nil {
+		t.Fatalf("json.Marshal : %v", err)
+	}
+	withBOM := append(append([]byte(nil), bomUTF8...), raw...)
+	if err := os.WriteFile(filepath.Join(dir, "outcome.json"), withBOM, 0o644); err != nil {
+		t.Fatalf("WriteFile : %v", err)
+	}
+
+	got, found, err := state.TakeOutcome()
+	if err != nil || !found {
+		t.Fatalf("TakeOutcome avec BOM : found=%v err=%v", found, err)
+	}
+	if got.Status != StatusSucceeded || got.To != "1.6.1" {
+		t.Fatalf("outcome = %+v", got)
+	}
+	if _, stillPending, err := state.ReadPending(); err != nil || stillPending {
+		t.Fatalf("pending.json survit : found=%v err=%v", stillPending, err)
+	}
+
+	last, found, err := state.LastOutcome()
+	if err != nil || !found || last.To != "1.6.1" {
+		t.Fatalf("LastOutcome = %+v found=%v err=%v", last, found, err)
+	}
+}

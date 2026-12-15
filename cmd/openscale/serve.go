@@ -18,6 +18,7 @@ import (
 	"openscale/internal/station"
 	"openscale/internal/station/ports"
 	"openscale/internal/store"
+	"openscale/internal/update"
 	"openscale/internal/web"
 )
 
@@ -291,7 +292,9 @@ func serve(ctx context.Context, o serveOptions, out io.Writer) error {
 	// touches a button, which is long after the line that assigns it.
 	var st *station.Station
 	updateService := newUpdateService(clock,
-		guardFunc(func() (bool, string) { return st.Hub().DowntimeGuard() }), o.dataDir)
+		guardFunc(func() (bool, string) { return st.Hub().DowntimeGuard() }),
+		o.configPath, o.dataDir,
+		func(out update.Outcome) { logUpdateOutcome(log, out) })
 
 	st, err = station.New(station.Options{
 		Clock:        clock,
@@ -370,6 +373,12 @@ func serve(ctx context.Context, o serveOptions, out io.Writer) error {
 	stationOwnsTheBase = true
 	defer st.Stop()
 	log.attach(st.Hub().TechnicalLog())
+	if updateService != nil {
+		if _, _, err := updateService.ConsumeOutcome(); err != nil {
+			st.Hub().TechnicalLog().Technical(domain.LevelWarn, "system", "",
+				"Le compte rendu de la dernière mise à jour est illisible.", err.Error())
+		}
+	}
 
 	binder, err := listen(clock, cfg.Network.Listen, st.Hub().TechnicalLog())
 	if err != nil {
