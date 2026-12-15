@@ -1,4 +1,6 @@
 <script lang="ts">
+  import LockBadge from './LockBadge.svelte'
+
   /**
    * Un des gros boutons de la page Dépannage (§14.4).
    *
@@ -62,7 +64,7 @@
 >
   <span class="label">
     {label}
-    {#if guarded}<span class="guarded" title="Demande le mot de passe">clé</span>{/if}
+    {#if guarded}<LockBadge variant="guarded" />{/if}
   </span>
   {#if hint !== ''}<span class="hint">{busy ? 'En cours…' : hint}</span>{/if}
 </button>
@@ -93,23 +95,15 @@
     border-color: var(--danger);
   }
 
-  /* Over a solid fill the hint keeps its contrast: --ink-muted would vanish into it. The
-     15 % veil leaves it above 6:1 at its 16 px, and that is what sets it apart from the
-     label without turning it grey. */
+  /* Over a solid fill the hint keeps its contrast: --ink-secondary would vanish into it. */
   .write .hint,
   .destructive .hint {
     color: var(--surface);
-    opacity: 0.85;
-  }
-
-  .write .guarded,
-  .destructive .guarded {
-    background: var(--surface);
-    color: var(--ink);
+    opacity: 0.92;
   }
 
   .big:disabled {
-    opacity: 0.5;
+    opacity: 0.55;
   }
 
   /* Le bouton qui travaille reste LISIBLE : c'est celui qu'on regarde. */
@@ -130,21 +124,6 @@
     background: var(--danger);
   }
 
-  /* Une clé, pas un cadenas rouge : l'acte est possible, il demande seulement qui vous
-     êtes. Le mot est écrit — une icône seule n'apprend rien à qui ne la connaît pas. */
-  .guarded {
-    margin-left: 0.5rem;
-    padding: 0.0625rem 0.375rem;
-    border-radius: var(--radius-pill);
-    background: var(--bg);
-    color: var(--ink-muted);
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    vertical-align: middle;
-  }
-
   /* Un état ENGAGÉ se voit au liseré : la saisie manuelle et l'imprimante de secours sont
      des états dans lesquels le poste RESTE, et un bouton qui n'en dirait rien laisserait
      un poste en mode dégradé jusqu'au lendemain (§11.4). */
@@ -153,12 +132,15 @@
   }
 
   .label {
-    font-size: 1.375rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1.25rem;
     font-weight: 700;
   }
 
   .hint {
-    font-size: 1rem;
-    color: var(--ink-muted);
+    font-size: 0.9375rem;
+    color: var(--ink-secondary);
   }
 </style>

@@ -3,18 +3,15 @@
   import Toggle from './Toggle.svelte'
   import type { Draft } from '../lib/draft.svelte'
   import { PLACEHOLDERS, SAFEGUARDS } from '../lib/safeguards'
-  import { numberTyped, restoreBox } from '../lib/typed-values'
+  import {
+    centsToEurosText,
+    eurosTypedToCents,
+    numberTyped,
+    restoreBox,
+  } from '../lib/typed-values'
 
   /**
-   * Les quatorze garde-fous, dans l'ordre d'évaluation, chacun dans son cadre.
-   *
-   * L'ordre compte : le premier verdict bloquant décide de ce que le client lit. Un
-   * tableau les aurait mis côte à côte et forcé un défilement horizontal dès qu'une règle
-   * porte deux seuils ; empilés, chaque règle se lit d'un bloc — ce qu'elle refuse, ce que
-   * le client lit, et le nombre qui en décide.
-   *
-   * Le seuil se modifie ici et la sévérité jamais : elle dit si le poste refuse ou
-   * avertit, ce qui ne dépend pas du magasin (§6.4, ADR-025).
+   * The fourteen safeguards in evaluation order, with editable thresholds.
    */
   interface Props {
     draft: Draft
@@ -22,16 +19,27 @@
 
   const { draft }: Props = $props()
 
-  /**
-   * Writes a threshold, and writes NOTHING when the box holds nothing usable.
-   *
-   * @param path - the dotted path of the key.
-   * @param typed - what the box holds.
-   */
   function writeNumber(path: string, typed: string): void {
     const value = numberTyped(typed)
     if (value === null) return
     draft.set(path, value)
+  }
+
+  function writeAmountCents(path: string, typed: string): void {
+    const cents = eurosTypedToCents(typed)
+    if (cents === null) return
+    draft.set(path, cents)
+  }
+
+  function thresholdText(path: string): string {
+    if (path === 'limits.max_amount_cents') return centsToEurosText(draft.value(path))
+    return draft.text(path)
+  }
+
+  function thresholdUnit(path: string): string {
+    if (path === 'limits.max_amount_cents') return '€'
+    if (path === 'limits.min_units' || path === 'limits.max_units') return 'unités'
+    return 'g'
   }
 </script>
 
@@ -70,15 +78,20 @@
         -->
         <div
           class="box"
-          onfocusout={(event) => restoreBox(event.target, draft.text(threshold.path))}
+          onfocusout={(event) => restoreBox(event.target, thresholdText(threshold.path))}
         >
           <Field
             label={threshold.label}
             path={threshold.path}
             kind="number"
-            value={draft.text(threshold.path)}
+            step={threshold.path === 'limits.max_amount_cents' ? '0.01' : undefined}
+            unit={thresholdUnit(threshold.path)}
+            value={thresholdText(threshold.path)}
             hint={threshold.hint}
-            onchange={(value) => writeNumber(threshold.path, value)}
+            onchange={(value) =>
+              threshold.path === 'limits.max_amount_cents'
+                ? writeAmountCents(threshold.path, value)
+                : writeNumber(threshold.path, value)}
           />
         </div>
       {/each}

@@ -254,7 +254,7 @@ describe('mode bénévole : deux pages, ouvertes par défaut, SANS mot de passe'
 describe('les six pages de réglages : ouvertes en lecture, protégées à l’écriture (ADR-033)', () => {
   it('ouvre une page de réglages SANS rien demander, et lit la configuration', async () => {
     await open()
-    await press('Matériel')
+    await press('Balance & Imprimante')
 
     // Il n'y a plus de porte : la configuration est lue, et elle est expurgée de ses
     // deux empreintes avant de partir — un mot de passe n'y gardait rien.
@@ -262,23 +262,34 @@ describe('les six pages de réglages : ouvertes en lecture, protégées à l’�
     expect(routes()).toContain('/admin/api/config')
   })
 
-  it('montre les neuf pages d’emblée, en deux groupes et sans « Réglages avancés »', async () => {
+  it('montre les dix pages d’emblée, en quatre groupes et sans « Réglages avancés »', async () => {
     await open()
 
     const rail = host.querySelector('.rail')?.textContent ?? ''
-    for (const page of ['Tableau de bord', 'Dépannage', 'Matériel', 'Étiquette', 'Règles',
-      'Catalogue', 'Journal', 'Poste']) {
+    for (const page of [
+      'État du poste',
+      'Dépannage',
+      'Écran client',
+      'Catalogue & Produits',
+      'Tarifs & Règles',
+      'Étiquettes',
+      'Balance & Imprimante',
+      'Journal',
+      'Poste & Sauvegardes',
+      'Mise à jour',
+    ]) {
       expect(rail.includes(page), page).toBe(true)
     }
-    expect(rail).toContain('Au quotidien')
-    expect(rail).toContain('Réglages')
+    for (const group of ['Au quotidien', 'Réglages du magasin', 'Matériel', 'Système & suivi']) {
+      expect(rail).toContain(group)
+    }
     // La porte a disparu : plus rien à trouver à l'aveugle.
     expect(rail).not.toContain('Réglages avancés')
   })
 
   it('demande le mot de passe au moment d’ENREGISTRER, et pas avant', async () => {
     await open()
-    await press('Matériel')
+    await press('Balance & Imprimante')
     expect(host.querySelector('input[type="password"]')).toBeNull()
 
     await changeAField()
@@ -298,7 +309,7 @@ describe('les six pages de réglages : ouvertes en lecture, protégées à l’�
    */
   it('retire le bandeau rouge d’un enregistrement refusé quand le suivant réussit', async () => {
     await open()
-    await press('Matériel')
+    await press('Balance & Imprimante')
     session = true
     await changeAField()
 
@@ -325,7 +336,7 @@ describe('les six pages de réglages : ouvertes en lecture, protégées à l’�
 
   it('propose le code de secours, parce qu’un poste en kiosque n’a pas d’invite de commande', async () => {
     await open()
-    await press('Matériel')
+    await press('Balance & Imprimante')
 
     // Le poste répond 409 : il n'a jamais eu de mot de passe. Il n'y a rien à taper
     // qu'un code de secours, celui de la fiche d'installation.
@@ -336,5 +347,14 @@ describe('les six pages de réglages : ouvertes en lecture, protégées à l’�
 
     expect((host.textContent ?? '')).toContain('code de secours')
     expect(host.querySelectorAll('input').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('n’affiche la barre d’enregistrement que lorsqu’un brouillon change ou porte une alerte', async () => {
+    await open()
+    await press('Balance & Imprimante')
+    expect(host.querySelector('.save-bar')).toBeNull()
+
+    await changeAField()
+    expect(host.querySelector('.save-bar')).not.toBeNull()
   })
 })

@@ -4,6 +4,7 @@
   import Field from '../components/Field.svelte'
   import PrinterDiagnosis from '../components/PrinterDiagnosis.svelte'
   import StandingHeader from '../components/StandingHeader.svelte'
+  import Subtabs from '../components/Subtabs.svelte'
   import * as api from '../lib/api'
   import { AdminError, isCredentialRefusal } from '../lib/api'
   import type { Draft } from '../lib/draft.svelte'
@@ -147,6 +148,8 @@
    */
   let scaleSettingsOpen = $state(false)
   let printerSettingsOpen = $state(false)
+  let tab = $state<'scale' | 'printer'>('scale')
+  let lastHwFaultMarker = ''
 
   /**
    * Vrai quand la page est démontée.
@@ -250,6 +253,15 @@
 
   $effect(() => {
     if (printerRefused) printerSettingsOpen = true
+  })
+
+  $effect(() => {
+    const marker = `${String(scaleRefused)}|${String(printerRefused)}`
+    if (marker !== lastHwFaultMarker) {
+      if (printerRefused && !scaleRefused) tab = 'printer'
+      else if (scaleRefused && !printerRefused) tab = 'scale'
+    }
+    lastHwFaultMarker = marker
   })
 
   onDestroy(() => {
@@ -608,7 +620,18 @@
 </script>
 
 <div class="pages">
-  <section class="panel">
+  <Subtabs
+    label="Sections Balance et Imprimante"
+    items={[
+      { id: 'scale', label: 'Balance', alert: scaleRefused },
+      { id: 'printer', label: 'Imprimante', alert: printerRefused },
+    ]}
+    active={tab}
+    onchange={(id) => (tab = id as 'scale' | 'printer')}
+  />
+
+  <div class="subpanel" hidden={tab !== 'scale'}>
+    <section class="panel">
     <StandingHeader title="Balance" name="scale" standing={scaleStanding} />
     <p class="fact">{scaleStanding.detail}</p>
     <p class="note">
@@ -799,9 +822,11 @@
         </ol>
       {/if}
     </div>
-  </section>
+    </section>
+  </div>
 
-  <section class="panel">
+  <div class="subpanel" hidden={tab !== 'printer'}>
+    <section class="panel">
     <StandingHeader title="Imprimante" name="printer" standing={printerStanding} />
     <p class="fact">{printerStanding.detail}</p>
     <p class="note">{printerObservation(printer)}</p>
@@ -955,67 +980,66 @@
       </div>
     </details>
   </section>
+  </div>
 </div>
 
 <style>
   /*
-   * Deux panneaux, et la même règle dans les deux : ce que le poste OBSERVE en haut, ce
-   * qu'on lui DÉCLARE en bas et replié. La page présentait neuf puis onze commandes à
-   * plat, où rien ne disait laquelle décrit le monde et laquelle le change.
-   *
-   * La densité est celle de l'administration (ADR-033) : 44 px sur les commandes de
-   * formulaire, et AUCUNE cible de 72 px ici — rien sur cette page ne change ce que le
-   * poste vend ni la façon dont il pèse. Un auto-test mal touché coûte une étiquette ;
-   * « Basculer en saisie manuelle », qui est de l'autre côté de cette frontière, garde
-   * ses 72 px sur la page Dépannage.
+   * Two panels structured inside tabbed sections: live station status first,
+   * expert protocol and transport wiring tucked inside persistent disclosures below.
    */
-  .pages {
+  .pages,
+  .subpanel {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 1.5rem;
+  }
+
+  .subpanel[hidden] {
+    display: none;
   }
 
   .panel {
-    padding: 1rem 1.25rem 1.25rem;
+    padding: 1.25rem 1.5rem 1.5rem;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-1);
+    border-radius: var(--radius);
   }
 
   .fact {
     margin: 0.75rem 0 0;
-    font-size: 1.125rem;
+    font-size: 1.0625rem;
   }
 
   .note,
   .count,
   .waiting {
     margin: 0.25rem 0 0;
-    font-size: 1rem;
-    color: var(--ink-muted);
+    font-size: 0.9375rem;
+    color: var(--ink-secondary);
   }
 
   .check {
     display: flex;
     gap: 0.75rem;
     align-items: center;
-    /* 44 px : la densité des commandes de formulaire de l'administration (ADR-033). */
     min-height: 2.75rem;
-    margin-top: 0.5rem;
-    font-size: 1.0625rem;
+    margin-top: 0.75rem;
+    font-size: 1rem;
+    cursor: pointer;
   }
 
   .check input {
-    width: 1.5rem;
-    height: 1.5rem;
+    width: 1.25rem;
+    height: 1.25rem;
     flex: 0 0 auto;
+    accent-color: var(--action);
   }
 
   .check small {
     display: block;
-    font-size: 1rem;
-    color: var(--ink-muted);
+    font-size: 0.9375rem;
+    color: var(--ink-secondary);
   }
 
   .actions {

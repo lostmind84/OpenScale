@@ -38,6 +38,10 @@
      * là où celui-ci contraint.
      */
     choices?: { value: string; label: string }[]
+    /** Optional display unit rendered beside a numeric input (e.g. "g", "€"). */
+    unit?: string
+    /** Optional HTML step attribute for numeric inputs (e.g. "0.01"). */
+    step?: string
     onchange: (value: string) => void
   }
 
@@ -51,6 +55,8 @@
     fault = '',
     allowed = [],
     choices = [],
+    unit = '',
+    step = undefined,
     onchange,
   }: Props = $props()
 
@@ -76,14 +82,20 @@
       {/each}
     </select>
   {:else}
-    <input
-      {id}
-      type={kind}
-      {value}
-      {disabled}
-      list={allowed.length > 0 ? id + '-allowed' : undefined}
-      oninput={(event) => onchange(event.currentTarget.value)}
-    />
+    <div class="input-row">
+      <input
+        {id}
+        type={kind}
+        {step}
+        class:num-with-unit={kind === 'number' && unit !== ''}
+        class:num-plain={kind === 'number' && unit === ''}
+        {value}
+        {disabled}
+        list={allowed.length > 0 ? id + '-allowed' : undefined}
+        oninput={(event) => onchange(event.currentTarget.value)}
+      />
+      {#if unit !== ''}<span class="unit">{unit}</span>{/if}
+    </div>
   {/if}
   {#if allowed.length > 0}
     <datalist id={id + '-allowed'}>
@@ -105,8 +117,15 @@
   .field {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
-    padding: 0.5rem 0;
+    gap: 0.375rem;
+    padding: 0.625rem 0;
+  }
+
+  .field.refused {
+    background: var(--fault-wash);
+    margin: 0 -0.75rem;
+    padding: 0.75rem;
+    border-radius: var(--radius-sm);
   }
 
   label {
@@ -117,41 +136,89 @@
   }
 
   .name {
-    font-size: 1.125rem;
+    font-size: 1.0625rem;
     font-weight: 700;
   }
 
   code {
-    font-size: 0.9375rem;
-    color: var(--ink-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.875rem;
+    color: var(--ink-secondary);
+    background: var(--waiting-wash);
+    padding: 0.0625rem 0.375rem;
+    border-radius: var(--radius-inner);
+  }
+
+  .input-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
   }
 
   input,
   select {
-    min-height: 3rem;
+    min-height: 2.75rem;
     padding: 0 0.75rem;
     font: inherit;
     font-variant-numeric: inherit;
     color: var(--ink);
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-sm);
+  }
+
+  input:not([type='number']) {
+    width: min(100%, 30rem);
+  }
+
+  input.num-with-unit {
+    width: min(100%, 8.5rem);
+  }
+
+  input.num-plain {
+    width: min(100%, 14rem);
+  }
+
+  select {
+    width: min(100%, 30rem);
+    appearance: none;
+    padding-right: 2.5rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%234a4740' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    cursor: pointer;
+  }
+
+  input:disabled,
+  select:disabled {
+    color: var(--ink-secondary);
+    background-color: var(--waiting-wash);
+    cursor: default;
+  }
+
+  .unit {
+    font-size: 1rem;
+    color: var(--ink-secondary);
   }
 
   .refused input,
   .refused select {
-    border-left: 0.5rem solid var(--fault);
+    border-left: 0.375rem solid var(--fault);
   }
 
   .hint,
   .fault {
     margin: 0;
-    font-size: 1rem;
-    color: var(--ink-muted);
+    font-size: 0.9375rem;
+    color: var(--ink-secondary);
   }
 
   .fault {
-    padding-left: 0.5rem;
+    padding: 0.375rem 0.75rem;
+    background: var(--surface);
     border-left: 0.25rem solid var(--fault);
+    border-radius: var(--radius-sm);
+    color: var(--ink);
   }
 </style>

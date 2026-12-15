@@ -5,6 +5,7 @@
 
 <script lang="ts">
   import BigButton from '../components/BigButton.svelte'
+  import LockBadge from '../components/LockBadge.svelte'
   import Panel from '../components/Panel.svelte'
   import * as api from '../lib/api'
   import type { HealthDTO } from '../lib/dto'
@@ -227,118 +228,121 @@
   -->
   <p class="fact muted" data-source>{watched}</p>
 
-  <section class="buttons" aria-label="Actions de dépannage">
-    <BigButton
-      label="Tester la balance"
-      hint="Ce que le poste a déjà observé — le port n’est pas rouvert."
-      busy={working === 'scale'}
-      disabled={busy}
-      onrun={() => void probe('scale', api.testScale)}
-    />
-    <BigButton
-      label="Tester l’imprimante"
-      hint="Ce que le superviseur a vu il y a moins d’une seconde."
-      busy={working === 'printer'}
-      disabled={busy}
-      onrun={() => void probe('printer', api.testPrinter)}
-    />
-    <BigButton
-      label="Imprimer une étiquette de test"
-      hint="Une étiquette de démonstration sort de l’imprimante du poste."
-      busy={working === 'label'}
-      disabled={busy}
-      onrun={() => void run('label', api.testLabel)}
-    />
-    <BigButton
-      label="Réimprimer la dernière"
-      hint="La dernière étiquette imprimée sort une seconde fois."
-      busy={working === 'reprint'}
-      disabled={busy}
-      onrun={() => void run('reprint', api.reprintLast)}
-    />
-    <BigButton
-      label="Recharger le catalogue"
-      kind="write"
-      hint="La veille refait tout de suite le contrôle qu’elle fait toutes les cinq secondes."
-      busy={working === 'reload'}
-      disabled={busy}
-      onrun={() => void reload()}
-    />
-    <!--
-      Red in both directions: cutting the scale out AND putting it back both change the way
-      the station weighs, and the volunteer coming back has to read it as plainly as the
-      one switching over.
-    -->
-    <BigButton
-      label={manual ? 'Revenir à la balance' : 'Basculer en saisie manuelle'}
-      kind="destructive"
-      hint={manual
-        ? 'Le poids sera de nouveau lu sur la balance.'
-        : 'Le poids se tape à la main : le poste continue de servir sans balance.'}
-      engaged={manual}
-      protected
-      busy={working === 'manual'}
-      disabled={busy}
-      onrun={() => void guarded('manual', () => api.setManualEntry(!manual))}
-    />
-    <BigButton
-      label="J’ai changé le rouleau"
-      kind="write"
-      hint="Le compteur d’étiquettes repart à zéro. C’est le seul geste qui dise quelque chose de vrai du papier."
-      busy={working === 'roll'}
-      disabled={busy}
-      onrun={() => void run('roll', api.rollChanged)}
-    />
-    {#if routing !== null && routing.fallback_available}
+  <Panel
+    title="Gestes courants (accès libre)"
+    note="Aucun mot de passe demandé : pour tester, réimprimer ou signaler un nouveau rouleau."
+  >
+    <section class="buttons" aria-label="Actions de dépannage">
       <BigButton
-        label={onFallback ? 'Revenir à l’imprimante du poste' : 'Imprimer sur l’imprimante du poste voisin'}
-        kind="write"
-        hint={onFallback
-          ? 'Les étiquettes repartiront sur l’imprimante de ce poste.'
-          : 'Les étiquettes sortiront sur l’imprimante voisine, pour cette session seulement.'}
-        engaged={onFallback}
-        busy={working === 'fallback'}
+        label="Tester la balance"
+        hint="Ce que le poste a déjà observé — le port n’est pas rouvert."
+        busy={working === 'scale'}
         disabled={busy}
-        onrun={() => void run('fallback', () => api.useFallbackPrinter(!onFallback))}
+        onrun={() => void probe('scale', api.testScale)}
       />
-    {/if}
-    <a class="big touch-target" href={api.DIAGNOSTIC_URL} download>
-      <span class="label">Télécharger le fichier de diagnostic</span>
-      <span class="hint">Un seul fichier à envoyer au support. Il ne contient aucun mot de passe.</span>
-    </a>
-  </section>
+      <BigButton
+        label="Tester l’imprimante"
+        hint="Ce que le superviseur a vu il y a moins d’une seconde."
+        busy={working === 'printer'}
+        disabled={busy}
+        onrun={() => void probe('printer', api.testPrinter)}
+      />
+      <BigButton
+        label="Imprimer une étiquette de test"
+        hint="Une étiquette de démonstration sort de l’imprimante du poste."
+        busy={working === 'label'}
+        disabled={busy}
+        onrun={() => void run('label', api.testLabel)}
+      />
+      <BigButton
+        label="Réimprimer la dernière"
+        hint="La dernière étiquette imprimée sort une seconde fois."
+        busy={working === 'reprint'}
+        disabled={busy}
+        onrun={() => void run('reprint', api.reprintLast)}
+      />
+      <BigButton
+        label="Recharger le catalogue"
+        kind="write"
+        hint="La veille refait tout de suite le contrôle qu’elle fait toutes les cinq secondes."
+        busy={working === 'reload'}
+        disabled={busy}
+        onrun={() => void reload()}
+      />
+      <BigButton
+        label="J’ai changé le rouleau"
+        kind="write"
+        hint="Le compteur d’étiquettes repart à zéro. C’est le seul geste qui dise quelque chose de vrai du papier."
+        busy={working === 'roll'}
+        disabled={busy}
+        onrun={() => void run('roll', api.rollChanged)}
+      />
+      {#if routing !== null && routing.fallback_available}
+        <BigButton
+          label={onFallback ? 'Revenir à l’imprimante du poste' : 'Imprimer sur l’imprimante du poste voisin'}
+          kind="write"
+          hint={onFallback
+            ? 'Les étiquettes repartiront sur l’imprimante de ce poste.'
+            : 'Les étiquettes sortiront sur l’imprimante voisine, pour cette session seulement.'}
+          engaged={onFallback}
+          busy={working === 'fallback'}
+          disabled={busy}
+          onrun={() => void run('fallback', () => api.useFallbackPrinter(!onFallback))}
+        />
+      {/if}
+      <a class="big touch-target" href={api.DIAGNOSTIC_URL} download>
+        <span class="label">Télécharger le fichier de diagnostic</span>
+        <span class="hint">Un seul fichier à envoyer au support. Il ne contient aucun mot de passe.</span>
+      </a>
+    </section>
+  </Panel>
 
   <Panel
-    title="Importer un catalogue"
-    note="Glissez le fichier CSV ici, ou choisissez-le. Il passe par le même chemin que le fichier du producteur."
+    title="Interventions sensibles"
+    note="Demandent le mot de passe car elles changent la façon de peser ou les articles vendus."
   >
-    <div
-      class="drop"
-      class:dropping
-      role="group"
-      aria-label="Zone de dépôt du catalogue"
-      ondragover={(event) => {
-        event.preventDefault()
-        dropping = true
-      }}
-      ondragleave={() => (dropping = false)}
-      ondrop={(event) => {
-        event.preventDefault()
-        void importFile(event.dataTransfer?.files.item(0))
-      }}
-    >
-      <p>
-        Déposez ici le fichier <code>{health.state.catalog_file}</code>
-        <span class="key" title="Demande le mot de passe">clé</span>
-      </p>
-      <label class="choose touch-target">
-        Choisir un fichier
-        <input
-          type="file"
-          accept=".csv,text/csv"
-          onchange={(event) => void importFile(event.currentTarget.files?.item(0))}
-        />
-      </label>
+    <div class="sensitive-stack">
+      <BigButton
+        label={manual ? 'Revenir à la balance' : 'Basculer en saisie manuelle'}
+        kind="destructive"
+        hint={manual
+          ? 'Le poids sera de nouveau lu sur la balance.'
+          : 'Le poids se tape à la main : le poste continue de servir sans balance.'}
+        engaged={manual}
+        protected
+        busy={working === 'manual'}
+        disabled={busy}
+        onrun={() => void guarded('manual', () => api.setManualEntry(!manual))}
+      />
+
+      <div
+        class="drop"
+        class:dropping
+        role="group"
+        aria-label="Zone de dépôt du catalogue"
+        ondragover={(event) => {
+          event.preventDefault()
+          dropping = true
+        }}
+        ondragleave={() => (dropping = false)}
+        ondrop={(event) => {
+          event.preventDefault()
+          void importFile(event.dataTransfer?.files.item(0))
+        }}
+      >
+        <p>
+          Déposez ici le fichier <code>{health.state.catalog_file}</code>
+          <LockBadge />
+        </p>
+        <label class="choose touch-target">
+          Choisir un fichier
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            onchange={(event) => void importFile(event.currentTarget.files?.item(0))}
+          />
+        </label>
+      </div>
     </div>
   </Panel>
 
@@ -360,18 +364,22 @@
   .troubleshooting {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 1.5rem;
   }
 
   .buttons {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
     gap: var(--touch-gap);
   }
 
-  /* Le téléchargement est une ANCRE et non un bouton : c'est le navigateur qui doit
-     enregistrer le fichier, et un `fetch` obligerait à reconstruire le nom du fichier et
-     la boîte d'enregistrement à la main. Elle porte l'apparence et la cible des autres. */
+  .sensitive-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  /* Download anchor styled to match BigButton hit targets and typography. */
   .big {
     display: flex;
     flex-direction: column;
@@ -388,19 +396,19 @@
   }
 
   .label {
-    font-size: 1.375rem;
+    font-size: 1.25rem;
     font-weight: 700;
   }
 
   .hint {
-    font-size: 1rem;
-    color: var(--ink-muted);
+    font-size: 0.9375rem;
+    color: var(--ink-secondary);
   }
 
   .report {
     margin: 0;
     padding: 0.75rem 1rem;
-    font-size: 1.125rem;
+    font-size: 1.0625rem;
     background: var(--surface);
     border: 1px solid var(--border);
     border-left: 0.5rem solid var(--ready);
@@ -411,10 +419,12 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
     gap: 1rem;
-    padding: 1rem;
+    padding: 1.25rem;
     border: 2px dashed var(--border);
     border-radius: var(--radius);
+    background: var(--surface-subtle);
   }
 
   .drop.dropping {
@@ -423,43 +433,27 @@
 
   .drop p {
     margin: 0;
-    font-size: 1.125rem;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1.0625rem;
   }
 
-  /* A key, not a red padlock: the act is possible, it only asks who you are. The word is
-     written out — an icon alone teaches nothing to whoever does not know it. The badge is
-     the same one the Catalogue page puts on the SAME drop zone: `POST
-     /admin/api/catalog/import` is a guarded route, and an act cannot announce itself
-     differently depending on the screen it is reached from. */
-  .key {
-    padding: 0.0625rem 0.375rem;
-    border-radius: var(--radius-pill);
-    background: var(--bg);
-    color: var(--ink-muted);
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-
-  /* The IRREVERSIBLE red of `Act`, without being one: a drop replaces the WHOLE grid by
-     the file brought in. It stays a `<label>` — turning it into a button would break the
-     file picker it wraps. */
+  /* Irreversible red on the drop file chooser label without wrapping it in a button. */
   .choose {
     display: inline-flex;
     align-items: center;
-    padding: 0 1rem;
-    font-size: 1.125rem;
+    padding: 0 1.25rem;
+    font-size: 1.0625rem;
     font-weight: 700;
     color: var(--surface);
     background: var(--danger);
     border: 1px solid var(--danger);
-    border-radius: var(--radius);
+    border-radius: var(--radius-sm);
     cursor: pointer;
   }
 
-  /* A solid fill DARKENS on hover: lightening it would drop the white ink below the 7:1
-     the hue was chosen for. */
   @media (hover: hover) {
     .choose:hover {
       filter: brightness(0.92);
@@ -471,11 +465,11 @@
   }
 
   .fact {
-    margin: 0 0 0.5rem;
-    font-size: 1.125rem;
+    margin: 0;
+    font-size: 1rem;
   }
 
   .muted {
-    color: var(--ink-muted);
+    color: var(--ink-secondary);
   }
 </style>

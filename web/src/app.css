@@ -44,6 +44,14 @@
   --warning-wash: #faf0e8;
   --fault-wash: #f7e9e8;
 
+  /* Administration redesign tokens (desktop/kiosk 1024px through 2560px):
+     secondary readable ink (>= 8.3:1 on all light surfaces), active wash
+     (>= 7.2:1 under --action), subtle inset fill, and responsive rail width. */
+  --action-wash: #edf3fa;
+  --ink-secondary: #4a4740;
+  --surface-subtle: #faf9f6;
+  --rail-width: clamp(16.75rem, 19vw, 18rem);
+
   /* A hairline inside a surface, where --border would draw a box. */
   --border-soft: #eeebe4;
 
@@ -291,6 +299,19 @@ button {
   button:active:not(:disabled) {
     transform: none;
   }
+}
+
+/* Visually hidden text retained for screen readers and automated wording checks. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /*

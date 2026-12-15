@@ -2,6 +2,7 @@
   import Act from '../components/Act.svelte'
   import Field from '../components/Field.svelte'
   import Panel from '../components/Panel.svelte'
+  import Subtabs from '../components/Subtabs.svelte'
   import * as api from '../lib/api'
   import type { Draft } from '../lib/draft.svelte'
   import { faultOf } from '../lib/faults'
@@ -73,6 +74,11 @@
     x: number
     y: number
   }
+
+  type LabelTab = 'preview' | 'template'
+
+  let tab = $state<LabelTab>('preview')
+  let lastFaultMarker = ''
 
   /** Forces the browser to ask for the image again: the URL has to change to do so. */
   let nonce = $state(1)
@@ -146,6 +152,30 @@
   const floorY = $derived(bounds?.min_y ?? 0)
   /** Whether the document already carries a cooperative's own gabarit. */
   const hasCustomTemplate = $derived(draft.value(CUSTOM_TEMPLATE) !== undefined)
+  const previewAlert = $derived(
+    faultX !== '' ||
+      faultY !== '' ||
+      faultOf(draft, 'printer.options.darkness') !== '' ||
+      faultOf(draft, 'printer.options.speed') !== '' ||
+      faultOf(draft, 'printer.options.copies') !== '',
+  )
+  const templateAlert = $derived(faultOf(draft, TEMPLATE) !== '')
+
+  $effect(() => {
+    const marker = [
+      faultX,
+      faultY,
+      faultOf(draft, TEMPLATE),
+      faultOf(draft, 'printer.options.darkness'),
+      faultOf(draft, 'printer.options.speed'),
+      faultOf(draft, 'printer.options.copies'),
+    ].join('|')
+    if (marker.replace(/\|/gu, '') !== '' && marker !== lastFaultMarker) {
+      if (templateAlert && !previewAlert) tab = 'template'
+      else if (previewAlert) tab = 'preview'
+    }
+    lastFaultMarker = marker
+  })
 
   /**
    * Reads the offsets the preview actually renders, and refreshes the image when they
@@ -392,217 +422,243 @@
 </script>
 
 <div class="pages">
-  <Panel
-    title="Aperçu de l’étiquette"
-    note="Le même moteur que l’impression (A2) : le décalage se voit parce qu’il est cuit dans le bitmap. L’image porte le gabarit en cours d’édition, mais le décalage ENREGISTRÉ — jamais celui que les flèches sont en train de régler."
-  >
-    {#if staleSentence !== ''}
-      <p class="stale" data-preview-stale>{staleSentence}</p>
-    {/if}
+  <Subtabs
+    label="Sections Étiquettes"
+    items={[
+      { id: 'preview', label: 'Aperçu & impression', alert: previewAlert },
+      { id: 'template', label: 'Gabarit & design', expert: true, alert: templateAlert },
+    ]}
+    active={tab}
+    onchange={(id) => (tab = id as LabelTab)}
+  />
 
-    <div class="preview">
-      <div class="sheet">
-        <img
-          src={source}
-          alt="Aperçu de l’étiquette telle qu’elle serait imprimée"
-          onload={() => (refusal = '')}
-          onerror={() => void explain(source)}
-        />
-        {#if refusal !== ''}
-          <p class="refused" data-preview-refused>{refusal}</p>
-        {/if}
-      </div>
+  <div class="subpanel" hidden={tab !== 'preview'}>
+    <Panel
+      title="Aperçu et centrage sur le papier (40 × 25 mm)"
+      note="L’image porte le gabarit en cours d’édition, mais le décalage ENREGISTRÉ — si le texte déborde un peu d’un bord, décalez-le d’un point à la fois puis enregistrez."
+    >
+      {#if staleSentence !== ''}
+        <p class="stale" data-preview-stale>{staleSentence}</p>
+      {/if}
 
-      <div class="nudges">
-        <p class="axis">
-          <span>Décalage horizontal</span>
-          <strong data-offset-x>{dots(offsetX)}</strong>
-        </p>
-        <div class="pair">
-          <Act
-            label="← 1 dot"
-            disabled={!configRead || offsetX <= floorX}
-            onrun={() => nudge(OFFSET_X, -1, floorX)}
+      <div class="preview">
+        <div class="sheet">
+          <img
+            src={source}
+            alt="Aperçu de l’étiquette telle qu’elle serait imprimée"
+            onload={() => (refusal = '')}
+            onerror={() => void explain(source)}
           />
-          <Act
-            label="1 dot →"
-            disabled={!configRead}
-            onrun={() => nudge(OFFSET_X, 1, floorX)}
-          />
+          {#if refusal !== ''}
+            <p class="refused" data-preview-refused>{refusal}</p>
+          {/if}
         </div>
-        {#if faultX !== ''}
-          <p class="fault" data-fault-offset-x>{faultX}</p>
-        {/if}
 
-        <p class="axis">
-          <span>Décalage vertical</span>
-          <strong data-offset-y>{dots(offsetY)}</strong>
-        </p>
-        <div class="pair">
-          <Act
-            label="↑ 1 dot"
-            disabled={!configRead || offsetY <= floorY}
-            onrun={() => nudge(OFFSET_Y, -1, floorY)}
-          />
-          <Act
-            label="1 dot ↓"
-            disabled={!configRead}
-            onrun={() => nudge(OFFSET_Y, 1, floorY)}
-          />
-        </div>
-        {#if faultY !== ''}
-          <p class="fault" data-fault-offset-y>{faultY}</p>
-        {/if}
-
-        <p class="bound">
-          Le décalage descend sous zéro seulement si le gabarit laisse de la marge en haut
-          ou à gauche : ici jusqu’à {dots(-floorX)} en horizontal, {dots(-floorY)} en
-          vertical. Le maximum est annoncé si l’enregistrement le dépasse.
-        </p>
-
-        <label class="check">
-          <input type="checkbox" bind:checked={demo} onchange={() => refresh()} />
-          <span>Valeurs de démonstration</span>
-        </label>
-
-        {#if !configRead}
-          <p class="waiting" data-reading>
-            Lecture de la configuration en cours… les flèches attendent qu’elle soit arrivée.
+        <div class="nudges">
+          <p class="axis">
+            <span>Décalage horizontal</span>
+            <strong data-offset-x>{dots(offsetX)}</strong>
           </p>
-        {/if}
+          <div class="pair">
+            <Act
+              label="← 1 dot"
+              disabled={!configRead || offsetX <= floorX}
+              onrun={() => nudge(OFFSET_X, -1, floorX)}
+            />
+            <Act
+              label="1 dot →"
+              disabled={!configRead}
+              onrun={() => nudge(OFFSET_X, 1, floorX)}
+            />
+          </div>
+          {#if faultX !== ''}
+            <p class="fault" data-fault-offset-x>{faultX}</p>
+          {/if}
+
+          <p class="axis">
+            <span>Décalage vertical</span>
+            <strong data-offset-y>{dots(offsetY)}</strong>
+          </p>
+          <div class="pair">
+            <Act
+              label="↑ 1 dot"
+              disabled={!configRead || offsetY <= floorY}
+              onrun={() => nudge(OFFSET_Y, -1, floorY)}
+            />
+            <Act
+              label="1 dot ↓"
+              disabled={!configRead}
+              onrun={() => nudge(OFFSET_Y, 1, floorY)}
+            />
+          </div>
+          {#if faultY !== ''}
+            <p class="fault" data-fault-offset-y>{faultY}</p>
+          {/if}
+
+          <p class="bound">
+            Marge du gabarit : jusqu’à {dots(-floorX)} en horizontal, {dots(-floorY)} en vertical.
+          </p>
+
+          <label class="check">
+            <input type="checkbox" bind:checked={demo} onchange={() => refresh()} />
+            <span>Valeurs de démonstration</span>
+          </label>
+
+          {#if !configRead}
+            <p class="waiting" data-reading>
+              Lecture de la configuration en cours… les flèches attendent qu’elle soit arrivée.
+            </p>
+          {/if}
+
+          <div class="actions">
+            {#each SELF_TESTS as test (test.what)}
+              <Act
+                act={test.what}
+                label={test.label}
+                protected
+                busy={printing === test.what}
+                disabled={busy}
+                onrun={() => void selfTest(test.what)}
+              />
+            {/each}
+          </div>
+          <p class="cost">
+            Chaque appui sort une étiquette pour de bon : le mot de passe est demandé au moment
+            d’imprimer, et l’impression repart d’elle-même une fois la session ouverte.
+          </p>
+        </div>
       </div>
-    </div>
 
-    <p class="truncation">
-      Le symbole code-barres est volontairement tronqué : un symbole conforme n’entre pas
-      sur 40 × 25 mm avec les cinq champs texte. Ce n’est pas un défaut de rendu et il n’y
-      a rien à corriger.
-    </p>
-    <!--
-      §14.4 asks for the FIGURES of the symbol here — the numbered banner of `Diagnose()`.
-      No route carries them and no DTO has a field for them, so the page says so instead
-      of drawing a number it would have made up.
-    -->
-    <p class="absent" data-diagnose-absent>
-      Le détail chiffré du symbole — largeur de module, modules rendus, modules attendus —
-      n’est pas servi par ce poste. Cet écran n’affiche pas un chiffre qu’il aurait deviné.
-    </p>
-  </Panel>
+      <details class="help-toggle">
+        <summary>Pourquoi le code-barres est-il coupé en hauteur ?</summary>
+        <div class="help-body">
+          <p class="truncation">
+            Le symbole code-barres est volontairement tronqué : un symbole conforme n’entre pas
+            sur 40 × 25 mm avec les cinq champs texte. Ce n’est pas un défaut de rendu et il n’y
+            a rien à corriger.
+          </p>
+          <p class="absent" data-diagnose-absent>
+            Le détail chiffré du symbole — largeur de module, modules rendus, modules attendus —
+            n’est pas servi par ce poste. Cet écran n’affiche pas un chiffre qu’il aurait deviné.
+          </p>
+        </div>
+      </details>
+    </Panel>
 
-  <Panel title="Gabarit et impression">
-    <Field
-      label="Gabarit"
-      path={TEMPLATE}
-      value={template}
-      hint="weighing_identical est le gabarit de production ; le gabarit de la coopérative porte le nom écrit dans printer.custom_template."
-      fault={faultOf(draft, TEMPLATE)}
-      disabled={!configRead}
-      onchange={(value) => {
-        draft.set(TEMPLATE, value)
-        refresh()
-      }}
-    />
-    <div class="starter">
-      <Act
-        label="Partir du gabarit livré"
-        kind="write"
-        disabled={!configRead || starter === null || hasCustomTemplate}
-        onrun={applyStarterTemplate}
-      />
-      <p class="starter-help">
-        {hasCustomTemplate
-          ? 'Un gabarit de coopérative est déjà présent dans la configuration : ce bouton ne l’écrase pas. Retirez-le du document avant de repartir du gabarit livré.'
-          : 'Copie le gabarit livré dans la configuration, sous le nom cooperative, et le choisit. Ajustez-le ensuite dans le document, puis enregistrez : l’aperçu le montre après l’enregistrement.'}
-      </p>
-    </div>
-    <Field
-      label="Noircissement"
-      path="printer.options.darkness"
-      kind="number"
-      value={draft.text('printer.options.darkness')}
-      hint="Trop bas, l’étiquette pâlit au soleil ; trop haut, elle bave et le scanner refuse."
-      fault={faultOf(draft, 'printer.options.darkness')}
-      disabled={!configRead}
-      onchange={(value) => writeNumber('printer.options.darkness', value)}
-    />
-    <Field
-      label="Vitesse"
-      path="printer.options.speed"
-      kind="number"
-      value={draft.text('printer.options.speed')}
-      fault={faultOf(draft, 'printer.options.speed')}
-      disabled={!configRead}
-      onchange={(value) => writeNumber('printer.options.speed', value)}
-    />
-    <Field
-      label="Exemplaires"
-      path="printer.options.copies"
-      kind="number"
-      value={draft.text('printer.options.copies')}
-      hint="Un client repart avec une étiquette : deux exemplaires se justifient, pas se devinent."
-      fault={faultOf(draft, 'printer.options.copies')}
-      disabled={!configRead}
-      onchange={(value) => writeNumber('printer.options.copies', value)}
-    />
-    <div class="actions">
-      <!--
-        NEUTRAL, where the plan asked for the irreversible red on the alignment target.
-        This is the decision, and the reason it went the other way.
-
-        A self-test costs something real and nothing puts it back: one label off the roll,
-        and a strip of paper fed through. But the families answer a narrower question than
-        « does this cost anything ». Red is « this does not undo itself in one click », and
-        what it stands in front of is a STATION left somewhere no second click returns
-        from: the scale cut out, a quarantine forgotten, the whole grid replaced by a file.
-        A printed label leaves the station exactly where it was.
-
-        And one act cannot wear two colours. `POST /admin/api/printer/test` is also the
-        three self-tests of the Hardware page, which are neutral, and « Imprimer une
-        étiquette de test » of the Troubleshooting page, which is neutral too: a red here
-        would have made the colour of one act depend on the screen it was reached from.
-
-        What it costs is SAID — the sentence right below this block — which is what words
-        are for. A red that is not earned wears out the one that is.
-      -->
-      {#each SELF_TESTS as test (test.what)}
-        <Act
-          act={test.what}
-          label={test.label}
-          protected
-          busy={printing === test.what}
-          disabled={busy}
-          onrun={() => void selfTest(test.what)}
+    <Panel
+      title="Qualité d’impression et papier"
+      note="Règle le contraste thermique sur votre lot de rouleaux."
+    >
+      <div class="fields-grid">
+        <Field
+          label="Noircissement"
+          path="printer.options.darkness"
+          kind="number"
+          unit="sur 15"
+          value={draft.text('printer.options.darkness')}
+          hint="Trop bas, l’étiquette pâlit ; trop haut, le code-barres bave et la caisse ne le lit plus."
+          fault={faultOf(draft, 'printer.options.darkness')}
+          disabled={!configRead}
+          onchange={(value) => writeNumber('printer.options.darkness', value)}
         />
-      {/each}
+        <Field
+          label="Vitesse d’impression"
+          path="printer.options.speed"
+          kind="number"
+          unit="pouces/s"
+          value={draft.text('printer.options.speed')}
+          hint="Réduire si l’encre bave ou saute sur un rouleau épais."
+          fault={faultOf(draft, 'printer.options.speed')}
+          disabled={!configRead}
+          onchange={(value) => writeNumber('printer.options.speed', value)}
+        />
+        <Field
+          label="Exemplaires par pesée"
+          path="printer.options.copies"
+          kind="number"
+          unit="étiquette(s)"
+          value={draft.text('printer.options.copies')}
+          hint="Laissez 1 pour un adhérent au comptoir (2 seulement si une étiquette part en fiche de suivi)."
+          fault={faultOf(draft, 'printer.options.copies')}
+          disabled={!configRead}
+          onchange={(value) => writeNumber('printer.options.copies', value)}
+        />
+      </div>
+    </Panel>
+  </div>
+
+  <div class="subpanel" hidden={tab !== 'template'}>
+    <div class="expert-caution">
+      <strong>Mise en page (design) de l’étiquette.</strong> Par défaut, OpenScale utilise le
+      gabarit livré 40 × 25 mm déjà calé pour les douchettes. Ne touchez au gabarit personnalisé
+      que si votre coopérative utilise un autre format de rouleau.
     </div>
-    <p class="cost">
-      Chaque appui sort une étiquette pour de bon : le mot de passe est demandé au moment
-      d’imprimer, et l’impression repart d’elle-même une fois la session ouverte.
-    </p>
-  </Panel>
+
+    <Panel
+      title="Gabarit d’étiquette utilisé"
+      note="Choisit la disposition des zones (nom, poids, deux tarifs, date et code-barres)."
+    >
+      <Field
+        label="Gabarit"
+        path={TEMPLATE}
+        value={template}
+        hint="weighing_identical est le gabarit de production ; le gabarit de la coopérative porte le nom écrit dans printer.custom_template."
+        fault={faultOf(draft, TEMPLATE)}
+        disabled={!configRead}
+        onchange={(value) => {
+          draft.set(TEMPLATE, value)
+          refresh()
+        }}
+      />
+      <div class="starter">
+        <Act
+          label="Partir du gabarit livré"
+          kind="write"
+          disabled={!configRead || starter === null || hasCustomTemplate}
+          onrun={applyStarterTemplate}
+        />
+        <p class="starter-help">
+          {hasCustomTemplate
+            ? 'Un gabarit de coopérative est déjà présent dans la configuration : ce bouton ne l’écrase pas. Retirez-le du document avant de repartir du gabarit livré.'
+            : 'Copie le gabarit livré dans la configuration, sous le nom cooperative, et le choisit. Ajustez-le ensuite dans le document, puis enregistrez : l’aperçu le montre après l’enregistrement.'}
+        </p>
+      </div>
+    </Panel>
+  </div>
 </div>
 
 <style>
-  /*
-   * The density is the one of the administration (ADR-033): 44 px on the form controls,
-   * and NO 72 px target on this page. Nothing here changes what the station sells nor the
-   * way it weighs — a mis-touched self-test costs one label, and the arrows are read with
-   * a mouse in one hand and a printed label in the other.
-   */
-  .pages {
+  .pages,
+  .subpanel {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 1.5rem;
   }
 
-  /* The gap between what is being adjusted and what the image shows. */
+  .subpanel[hidden] {
+    display: none;
+  }
+
+  .expert-caution {
+    padding: 0.875rem 1.125rem;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 1rem;
+    color: var(--ink-secondary);
+  }
+
+  .expert-caution strong {
+    color: var(--ink);
+  }
+
   .stale {
     margin: 0 0 0.75rem;
     padding: 0.5rem 0.75rem;
     background: var(--warning-wash);
     border-left: 0.375rem solid var(--warning);
     border-radius: var(--radius-sm);
-    font-size: 1.0625rem;
+    font-size: 1rem;
   }
 
   .preview {
@@ -612,44 +668,42 @@
     align-items: flex-start;
   }
 
-  /* A neutral wash under the label, so that a white sheet on a white panel stops
-     dissolving into it. */
   .sheet {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
     min-width: 0;
-    padding: 0.75rem;
+    padding: 1rem;
     background: var(--waiting-wash);
-    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
   }
 
-  /* The preview is enlarged and kept at SHARP pixels: at 203 dpi a 40 × 25 mm label is
-     320 × 200 pixels, and smoothing would hide the very dot one came to adjust. */
+  /* Keep exact crisp pixels at 203 dpi while fitting cleanly on 1024px+ viewports. */
   img {
-    width: 40rem;
+    width: min(100%, 28rem);
     max-width: 100%;
     image-rendering: pixelated;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-sm);
     box-shadow: var(--shadow-1);
   }
 
-  /* What the 422 said, where the image would have been. */
   .refused {
     margin: 0;
     padding: 0.5rem 0.75rem;
     background: var(--fault-wash);
     border-left: 0.375rem solid var(--fault);
     border-radius: var(--radius-sm);
-    font-size: 1.0625rem;
+    font-size: 1rem;
   }
 
   .nudges {
+    flex: 1 1 16rem;
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.625rem;
     min-width: 0;
   }
 
@@ -659,35 +713,82 @@
     gap: 0.5rem;
     align-items: baseline;
     margin: 0;
-    font-size: 1.125rem;
+    font-size: 1rem;
   }
 
   .pair {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--touch-gap);
   }
 
-  /* The sentence of the control that refused an offset, beside the arrow that wrote it. */
   .fault {
     margin: 0;
-    padding-left: 0.5rem;
+    padding: 0.375rem 0.75rem;
+    background: var(--fault-wash);
     border-left: 0.25rem solid var(--fault);
-    font-size: 1rem;
-    color: var(--ink-muted);
+    border-radius: var(--radius-sm);
+    font-size: 0.9375rem;
+    color: var(--ink);
   }
 
   .check {
     display: flex;
-    gap: 0.75rem;
+    gap: 0.625rem;
     align-items: center;
     min-height: 2.75rem;
-    font-size: 1.0625rem;
+    font-size: 1rem;
+    cursor: pointer;
   }
 
   .check input {
-    width: 1.5rem;
-    height: 1.5rem;
+    width: 1.25rem;
+    height: 1.25rem;
     flex: 0 0 auto;
+    accent-color: var(--action);
+  }
+
+  .fields-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: 0.75rem 1.75rem;
+  }
+
+  .help-toggle {
+    margin-top: 0.75rem;
+  }
+
+  .help-toggle summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 2.75rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--action);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .help-toggle summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .help-toggle summary::before {
+    content: '▸';
+    font-size: 0.875rem;
+  }
+
+  .help-toggle[open] summary::before {
+    content: '▾';
+  }
+
+  .help-body {
+    padding: 0.75rem 1rem;
+    background: var(--surface-subtle);
+    border-radius: var(--radius-sm);
+    font-size: 0.9375rem;
+    color: var(--ink-secondary);
   }
 
   .truncation,
@@ -696,25 +797,15 @@
   .bound,
   .cost,
   .starter-help {
-    margin: 1rem 0 0;
-    font-size: 1rem;
-    color: var(--ink-muted);
+    margin: 0;
+    font-size: 0.9375rem;
+    color: var(--ink-secondary);
   }
 
   .absent {
     margin-top: 0.5rem;
   }
 
-  .bound {
-    margin-top: 0.25rem;
-  }
-
-  .cost {
-    margin-top: 0.5rem;
-  }
-
-  /* Le bouton de la décision 12, et l'explication de ce qu'il fait — ou de pourquoi il
-     reste désarmé — juste sous le champ Gabarit. */
   .starter {
     margin-top: 0.75rem;
   }
@@ -727,6 +818,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--touch-gap);
-    margin-top: 0.75rem;
+    margin-top: 0.25rem;
   }
 </style>

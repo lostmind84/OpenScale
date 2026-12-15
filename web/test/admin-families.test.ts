@@ -34,8 +34,8 @@ const catalog = readFileSync(resolve(ADMIN, 'pages/Catalog.svelte'), 'utf8')
 const troubleshooting = readFileSync(resolve(ADMIN, 'pages/Troubleshooting.svelte'), 'utf8')
 const printerDiagnosis = readFileSync(resolve(ADMIN, 'components/PrinterDiagnosis.svelte'), 'utf8')
 
-/** La pastille, telle que les trois pages qui la portent l'écrivent, au caractère près. */
-const KEY_BADGE = '<span class="key" title="Demande le mot de passe">clé</span>'
+/** La pastille, telle que les trois pages qui la portent l'écrivent via LockBadge. */
+const KEY_BADGE = '<LockBadge />'
 
 /**
  * Le `<Act …/>` de cette page dont le balisage porte ce fragment.

@@ -52,91 +52,129 @@
 </script>
 
 <label class="toggle" data-flag={path} data-on={String(on)}>
-  <input type="checkbox" checked={on} onchange={(event) => onchange(event.currentTarget.checked)} />
-  <span class="toggle-text">
-    <span class="toggle-label">{label}</span>
-    <!--
-      Behind the switch, exactly as `Field` puts it. The key written unconditionally was
-      read on screen as part of the sentence: « Ce poste travaille avec un panier taré
-      limits.basket_check_enabled ». The switch has to hide it here too, or it hides
-      nothing.
-    -->
-    {#if preferences.showTechnicalNames}<code>{path}</code>{/if}
-    {#if hint !== ''}<span class="hint">{hint}</span>{/if}
+  <input
+    type="checkbox"
+    class="sr-only"
+    checked={on}
+    onchange={(event) => onchange(event.currentTarget.checked)}
+  />
+  <span class="toggle-head">
+    <span class="toggle-title">
+      <span class="toggle-label">{label}</span>
+      {#if preferences.showTechnicalNames}<code>{path}</code>{/if}
+    </span>
+    <span class="switch-pill" aria-hidden="true">
+      <span class="switch-track"><span class="switch-thumb"></span></span>
+      <span class="switch-state">{on ? 'Activé' : 'Désactivé'}</span>
+    </span>
   </span>
+  {#if hint !== ''}<span class="hint">{hint}</span>{/if}
 </label>
 
 <style>
   .toggle {
+    position: relative;
     display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    min-height: 2.75rem;
-    margin: 0.5rem 0 0;
-    padding: 0.375rem 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--waiting-wash);
-    /* Only the switch's own name is bold, and the sentence behind it is prose. Declared
-       here rather than left to the page: one of the two pages that draw a switch styles
-       its labels bold, and the switch may not read differently there. */
-    font-weight: 400;
+    flex-direction: column;
+    gap: 0.375rem;
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--border-soft);
     cursor: pointer;
-    transition:
-      background-color var(--tap) var(--ease),
-      border-color var(--tap) var(--ease);
   }
 
-  .toggle[data-on='true'] {
-    background: var(--ready-wash);
-  }
-
-  /* What a mouse expects, and a finger never asked for (app.css). */
-  @media (hover: hover) {
-    .toggle:hover {
-      border-color: var(--ink-muted);
-    }
-  }
-
-  /*
-   * The box itself.
-   *
-   * The last six declarations are the ones the `input` rule of a settings page used to
-   * hand it — both pages carry such a rule, and both spell those six the same way. They
-   * are repeated here rather than dropped: taking a component out of a page must change
-   * where a rule is written, never what the browser draws.
-   */
-  .toggle input {
-    flex: none;
-    width: 1.5rem;
-    height: 1.5rem;
-    min-height: 0;
-    min-width: 0;
-    padding: 0;
-    accent-color: var(--focus);
-    font: inherit;
-    font-variant-numeric: inherit;
-    color: var(--ink);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-  }
-
-  .toggle-text {
+  .toggle-head {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.25rem;
+  }
+
+  .toggle-title {
+    display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
+    gap: 0.5rem;
+    flex: 1 1 18rem;
   }
 
   .toggle-label {
     font-size: 1.0625rem;
     font-weight: 700;
+    color: var(--ink);
+  }
+
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.875rem;
+    color: var(--ink-secondary);
+    background: var(--waiting-wash);
+    padding: 0.0625rem 0.375rem;
+    border-radius: var(--radius-inner);
+  }
+
+  .switch-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-height: 2.75rem;
+    padding: 0.25rem 0.875rem 0.25rem 0.375rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background: var(--waiting-wash);
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 0.9375rem;
+    flex: none;
+    transition:
+      background-color var(--tap) var(--ease),
+      border-color var(--tap) var(--ease);
+  }
+
+  .toggle[data-on='true'] .switch-pill {
+    background: var(--ready-wash);
+    border-color: var(--ready);
+  }
+
+  @media (hover: hover) {
+    .toggle:hover .switch-pill {
+      border-color: var(--ink-secondary);
+    }
+  }
+
+  input:focus-visible + .toggle-head .switch-pill {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .switch-track {
+    width: 2.5rem;
+    height: 1.5rem;
+    border-radius: var(--radius-pill);
+    background: var(--waiting);
+    padding: 0.1875rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    transition: background-color var(--tap) var(--ease);
+  }
+
+  .toggle[data-on='true'] .switch-track {
+    background: var(--ready);
+    justify-content: flex-end;
+  }
+
+  .switch-thumb {
+    width: 1.125rem;
+    height: 1.125rem;
+    border-radius: 50%;
+    background: var(--surface);
+    box-shadow: var(--shadow-1);
   }
 
   .hint {
-    flex: 1 1 20rem;
-    color: var(--ink-muted);
-    font-size: 1rem;
+    color: var(--ink-secondary);
+    font-size: 0.9375rem;
+    max-width: 46rem;
   }
 </style>

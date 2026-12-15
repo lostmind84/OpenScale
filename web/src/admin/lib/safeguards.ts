@@ -244,7 +244,7 @@ export const SAFEGUARDS: Safeguard[] = [
       {
         path: 'limits.max_amount_cents',
         label: 'Montant maximum',
-        hint: 'En centimes. Aucun préfixe du plan livré n’encode un prix : la règle est ' +
+        hint: 'En euros (enregistré en centimes). Aucun préfixe du plan livré n’encode un prix : la règle est ' +
           'éprouvée sans qu’aucun produit puisse l’atteindre.',
       },
     ],

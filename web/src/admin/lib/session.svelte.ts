@@ -5,10 +5,11 @@ import type { FaultDTO, HealthDTO } from './dto'
 /** À quelle cadence le tableau de bord se relit, en millisecondes. */
 const REFRESH_PERIOD_MS = 3000
 
-/** Les pages de l'administration : deux bénévoles, sept expertes (§14.4). */
+/** Administration pages: two open counter screens and eight configuration screens. */
 export type PageID =
   | 'dashboard'
   | 'troubleshooting'
+  | 'screen'
   | 'hardware'
   | 'label'
   | 'rules'
@@ -17,19 +18,17 @@ export type PageID =
   | 'station'
   | 'update'
 
-/** Les deux pages ouvertes par défaut, SANS mot de passe (ADR-018, important-10). */
+/** Open counter screens accessible without a password. */
 export const VOLUNTEER_PAGES: PageID[] = ['dashboard', 'troubleshooting']
 
 /**
- * Les pages derrière « Réglages avancés », protégées.
+ * Configuration screens protected at write time.
  *
- * La frontière est celle d'ADR-018 et elle ne se discute pas : ce qui ÉCRIT la
- * configuration est protégé, ce qui lit un port, interroge un statut ou sort une
- * étiquette de démonstration ne l'est pas. Quiconque est derrière le comptoir peut déjà
- * débrancher l'imprimante — un mot de passe n'ajouterait là aucune sécurité et
- * supprimerait tout le dépannage.
+ * Everything can be inspected without signing in, while writing settings,
+ * testing exclusive hardware, or importing data requires an active session.
  */
 export const EXPERT_PAGES: PageID[] = [
+  'screen',
   'hardware',
   'label',
   'rules',

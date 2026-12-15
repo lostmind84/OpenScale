@@ -3,8 +3,10 @@
   import ConfigDiffTable from '../components/ConfigDiffTable.svelte'
   import Field from '../components/Field.svelte'
   import ImportFaults from '../components/ImportFaults.svelte'
+  import LockBadge from '../components/LockBadge.svelte'
   import Maintenance from '../components/Maintenance.svelte'
   import Panel from '../components/Panel.svelte'
+  import Subtabs from '../components/Subtabs.svelte'
   import Toggle from '../components/Toggle.svelte'
   import * as api from '../lib/api'
   import { comparisonOf, frenchList, strippedBlocks } from '../lib/clone'
@@ -83,6 +85,12 @@
   /** How many versions are drawn. The station never keeps more than five (§11.4). */
   const VERSIONS_SHOWN = 5
 
+  type StationTab = 'identity' | 'clone' | 'maintenance'
+
+  let tab = $state<StationTab>('identity')
+  let networkOpen = $state(false)
+  let lastFaultMarker = ''
+
   let versions = $state<ConfigVersionDTO[]>([])
   /**
    * What is KNOWN of the five versions: nothing yet, the answer, or a failed reading.
@@ -160,6 +168,36 @@
       ? `Recopier ces ${frenchInteger(diff.length)} champs dans le brouillon`
       : 'Recopier ce champ dans le brouillon',
   )
+
+  const identityRefused = $derived(
+    faultOf(draft, 'station.number') !== '' ||
+      faultOf(draft, 'station.name') !== '' ||
+      faultOf(draft, 'station.coop') !== '' ||
+      faultOf(draft, 'network.listen') !== '' ||
+      faultOf(draft, 'network.admin_on_lan') !== '',
+  )
+
+  const networkRefused = $derived(
+    faultOf(draft, 'network.listen') !== '' || faultOf(draft, 'network.admin_on_lan') !== '',
+  )
+
+  $effect(() => {
+    if (networkRefused) networkOpen = true
+  })
+
+  $effect(() => {
+    const marker = [
+      faultOf(draft, 'station.number'),
+      faultOf(draft, 'station.name'),
+      faultOf(draft, 'station.coop'),
+      faultOf(draft, 'network.listen'),
+      faultOf(draft, 'network.admin_on_lan'),
+    ].join('|')
+    if (marker.replace(/\|/gu, '') !== '' && marker !== lastFaultMarker) {
+      tab = 'identity'
+    }
+    lastFaultMarker = marker
+  })
 
   void loadVersions()
 
@@ -349,268 +387,294 @@
 </script>
 
 <div class="pages">
-  <Panel title="Identité du poste">
-    <!--
-      The five fields carry their own refusal: the 47 controls of §11.3 name a KEY, and a
-      page that shows only the global banner leaves somebody hunting for which one.
-    -->
-    <Field
-      label="Numéro du poste"
-      path="station.number"
-      kind="number"
-      value={draft.text('station.number')}
-      fault={faultOf(draft, 'station.number')}
-      allowed={allowedFor(draft, 'station.number')}
-      hint={'C’est de lui que dérive le nom du fichier de catalogue attendu, quand ce nom contient {n} (page Catalogue).'}
-      onchange={(value) => draft.set('station.number', Number(value))}
-    />
-    <Field
-      label="Nom du poste"
-      path="station.name"
-      value={draft.text('station.name')}
-      fault={faultOf(draft, 'station.name')}
-      allowed={allowedFor(draft, 'station.name')}
-      hint="Ce que lit un bénévole : « Poste 2 — fruits »."
-      onchange={(value) => draft.set('station.name', value)}
-    />
-    <Field
-      label="Coopérative"
-      path="station.coop"
-      value={draft.text('station.coop')}
-      fault={faultOf(draft, 'station.coop')}
-      allowed={allowedFor(draft, 'station.coop')}
-      onchange={(value) => draft.set('station.coop', value)}
-    />
-    <!--
-      The two network keys, and they sit TOGETHER on purpose: an address open to the whole
-      network behind an administration still shut onto the loopback is the half-block the
-      station's own fallback profile refuses to borrow, because it is harder to diagnose
-      than either key being wrong on its own.
+  <Subtabs
+    label="Sections Poste et Sauvegardes"
+    items={[
+      { id: 'identity', label: 'Identité & réseau', alert: identityRefused },
+      { id: 'clone', label: 'Cloner & restaurer' },
+      { id: 'maintenance', label: 'Maintenance', expert: true },
+    ]}
+    active={tab}
+    onchange={(id) => (tab = id as StationTab)}
+  />
 
-      They belong to identity rather than to a network panel of their own: what a station
-      answers on designates THAT machine, exactly like its number and its name — which is
-      also why an imported file never carries them over.
-    -->
-    <Field
-      label="Adresse d’écoute"
-      path="network.listen"
-      value={draft.text('network.listen')}
-      fault={faultOf(draft, 'network.listen')}
-      allowed={allowedFor(draft, 'network.listen')}
-      hint="Un hôte et un port, par exemple 127.0.0.1:8085. Enregistrer déplace l’écoute sur-le-champ et laisse 60 secondes pour confirmer : sans confirmation, le poste revient tout seul à l’adresse précédente."
-      onchange={(value) => draft.set('network.listen', value)}
-    />
-    <Toggle
-      path="network.admin_on_lan"
-      label="Administration accessible depuis le réseau"
-      hint="Décoché, ces pages ne répondent que depuis ce poste-ci. Une adresse ouverte au réseau sans cet interrupteur laisse l’administration injoignable d’ailleurs."
-      on={draft.flag('network.admin_on_lan')}
-      onchange={(on) => draft.set('network.admin_on_lan', on)}
-    />
-    <Toggle
-      path="ui.touch_mode"
-      label="Mode écran tactile"
-      hint="Coché, le défilement au doigt dans la grille n’imprime pas par erreur et la recherche ouvre un clavier virtuel à l’écran. Laissez décoché sur un poste piloté à la souris et au clavier physique."
-      on={draft.flag('ui.touch_mode')}
-      onchange={(on) => draft.set('ui.touch_mode', on)}
-    />
-    <Toggle
-      path="ui.container_label"
-      label="Étiquette de contenant vide"
-      hint="Coché, un bouton « Étiquette » apparaît à côté de TARE pour imprimer le poids brut d’un contenant vide, sans code-barres ni prix. Laissez décoché sur les postes qui n’étiquettent pas les contenants."
-      on={draft.flag('ui.container_label')}
-      onchange={(on) => draft.set('ui.container_label', on)}
-    />
-    <dl class="identity">
-      <dt>Empreinte de la configuration en service</dt>
-      <dd data-fingerprint>{health.config_fingerprint}</dd>
-      <dt>Version du binaire</dt>
-      <dd>{health.version}</dd>
-      <dt>Répertoire de données</dt>
-      <dd>{health.disk === null ? 'non publié par ce poste' : health.disk.path}</dd>
-      <dt>Espace disque</dt>
-      <dd>
-        {#if health.disk === null}
-          non mesuré
-        {:else}
-          {frenchBytes(health.disk.free_bytes)} libres sur
-          {frenchBytes(health.disk.total_bytes)} — seuil d’alerte
-          {frenchInteger(health.disk.alert_mb)} Mo
-        {/if}
-      </dd>
-    </dl>
-  </Panel>
-
-  <Panel
-    title="Exporter, importer"
-    note="Pour installer un autre poste : ce fichier emporte les tarifs, les garde-fous, l’étiquette, les catégories, et les réglages du matériel que les quatre postes partagent — le décalage d’étiquette, le noircissement, la vitesse, le débit de la balance. Reste ici ce qui désigne ce poste-ci ou ce magasin — le mot de passe, le code de secours, le numéro et le nom du poste, le port de la balance, la file d’impression, l’adresse du partage et son compte, le chemin des images et le réseau."
-  >
-    <div class="actions">
-      <Act
-        label="Exporter tout"
-        protected
-        busy={working === 'export-all'}
-        disabled={busy}
-        onrun={() => void exportConfig(true)}
+  <div class="subpanel" hidden={tab !== 'identity'}>
+    <Panel
+      title="Identité du poste"
+      note="Permet de repérer cette balance sur le réseau et de nommer son fichier catalogue."
+    >
+      <Field
+        label="Numéro du poste"
+        path="station.number"
+        kind="number"
+        value={draft.text('station.number')}
+        fault={faultOf(draft, 'station.number')}
+        allowed={allowedFor(draft, 'station.number')}
+        hint={'C’est de lui que dérive le nom du fichier de catalogue attendu, quand ce nom contient {n} (page Catalogue).'}
+        onchange={(value) => draft.set('station.number', Number(value))}
       />
-      <Act
-        label="Exporter sans le matériel"
-        protected
-        busy={working === 'export-clone'}
-        disabled={busy}
-        onrun={() => void exportConfig(false)}
+      <Field
+        label="Nom du poste"
+        path="station.name"
+        value={draft.text('station.name')}
+        fault={faultOf(draft, 'station.name')}
+        allowed={allowedFor(draft, 'station.name')}
+        hint="Ce que lit un bénévole : « Poste 2 — fruits »."
+        onchange={(value) => draft.set('station.name', value)}
       />
-      <!--
-        A LABEL and not a button — turning it into one would break the file picker it
-        wraps — so it copies a family of `Act` by hand. It gets the press feedback of a
-        command all the same: one that answers nothing under the finger reads as a dead
-        page, whatever element it happens to be made of (§3.2).
+      <Field
+        label="Coopérative"
+        path="station.coop"
+        value={draft.text('station.coop')}
+        fault={faultOf(draft, 'station.coop')}
+        allowed={allowedFor(draft, 'station.coop')}
+        onchange={(value) => draft.set('station.coop', value)}
+      />
 
-        The family is the NEUTRAL one, and it took a red to see why. Red means « this does
-        not undo itself in one click », and `POST /admin/api/config/import` applies
-        strictly nothing: it validates, and answers the diff a human then reads. The button
-        that DOES write — « Recopier » below — is blue, so the two were painted the wrong
-        way round from each other. An unearned red wears out the one that is earned, and
-        this page carries a real one ten lines further down, on the restore.
-      -->
-      <label class="choose" class:working={working === 'import'} class:off={busy}>
-        {working === 'import' ? 'Lecture du fichier…' : 'Importer un fichier'}
-        <span class="key" title="Demande le mot de passe">clé</span>
-        <input
-          type="file"
-          accept=".json,application/json"
-          disabled={busy}
-          onchange={(event) => void inspect(event.currentTarget.files?.item(0))}
-        />
-      </label>
-    </div>
-    <p class="fact muted">
-      L’export emporte encore l’empreinte du mot de passe : c’est la seule lecture que le
-      poste garde derrière la clé. L’import, lui, est lu PAR LE POSTE, qui écarte les deux
-      secrets, le numéro de poste et le réseau avant de dire ce qui changerait : un fichier
-      apporté ne déplace jamais l’adresse d’écoute de ce poste-ci.
-    </p>
-
-    {#if servedError !== ''}
-      <p class="fact warned" data-served-failure>
-        La configuration en service n’a pas pu être lue : {servedError} La colonne
-        « En service » ne peut donc rien affirmer.
-      </p>
-    {/if}
-
-    {#if candidate !== null}
-      <p class="fact filename" data-filename>Fichier lu : {candidateName}</p>
-
-      {#if candidateFaults.length > 0}
-        <ImportFaults faults={candidateFaults} />
-      {/if}
-
-      {#if !compared}
-        <p class="fact warned" data-uncompared>
-          Ce fichier n’a été comparé à rien : la configuration en service n’a pas pu être
-          lue. Ni « identique », ni « n champs changent » — ce que ce fichier changerait
-          sur ce poste reste inconnu.
-        </p>
-      {:else if diff.length === 0}
-        <p class="fact same" data-same>
-          Ce fichier décrit la même configuration que celle en service : il n’y a rien à
-          recopier. C’est ce qu’on veut lire à la fin d’un clonage. Deux champs ne sont pas
-          comparés : la date du dernier enregistrement, que chaque poste écrit lui-même, et
-          le mot de passe du catalogue, qu’aucun des deux ne porte en clair.
-        </p>
-      {:else}
-        <p class="fact muted" data-tally="diff">
-          {diffTally}
-          {#if diff.length > shownDiff.length}
-            Les autres sont dans le fichier, et « Recopier » les prend tous.
-          {/if}
-        </p>
-        <ConfigDiffTable rows={shownDiff} />
-        {#if stripped.length > 0}
-          <p class="fact warned" data-stripped>
-            Ce fichier ne porte pas {frenchList(stripped.map((block) => block.name))} :
-            l’export sans le matériel les retire, et l’import ne remet que le numéro du
-            poste et le réseau. Les lignes correspondantes sont VIDES ci-dessus, et
-            « Recopier » recopie ce vide dans le brouillon.
-          </p>
-        {/if}
-        <div class="actions">
-          <!-- Blue and not red: what is copied over goes into the DRAFT, and nothing is
-               in service until « Enregistrer » has been touched. -->
-          <Act kind="write" label={adoptLabel} disabled={busy} onrun={() => void adopt()} />
+      <details class="folded" bind:open={networkOpen}>
+        <summary>Paramètres experts : accès réseau de cette interface</summary>
+        <div class="folded-body">
+          <Field
+            label="Adresse d’écoute"
+            path="network.listen"
+            value={draft.text('network.listen')}
+            fault={faultOf(draft, 'network.listen')}
+            allowed={allowedFor(draft, 'network.listen')}
+            hint="Un hôte et un port, par exemple 127.0.0.1:8085. Enregistrer déplace l’écoute sur-le-champ et laisse 60 secondes pour confirmer : sans confirmation, le poste revient tout seul à l’adresse précédente."
+            onchange={(value) => draft.set('network.listen', value)}
+          />
+          <Toggle
+            path="network.admin_on_lan"
+            label="Administration accessible depuis le réseau"
+            hint="Décoché, ces pages ne répondent que depuis ce poste-ci. Une adresse ouverte au réseau sans cet interrupteur laisse l’administration injoignable d’ailleurs."
+            on={draft.flag('network.admin_on_lan')}
+            onchange={(on) => draft.set('network.admin_on_lan', on)}
+          />
         </div>
-        <p class="fact muted">
-          Recopier n’applique rien : les valeurs entrent dans le brouillon, et c’est
-          « Enregistrer » qui les met en service.
-        </p>
-      {/if}
-    {/if}
-  </Panel>
+      </details>
 
-  <Panel
-    title="Cinq versions restaurables"
-    note="Chaque enregistrement fait tourner les versions : la plus récente est la 1."
-  >
-    {#if versionsStanding === 'reading'}
-      <p class="fact muted" data-versions="reading">Lecture des versions enregistrées…</p>
-    {:else if versionsStanding === 'unreadable'}
-      <p class="fact warned" data-versions="unreadable">
-        Les versions enregistrées n’ont pas pu être lues : cette liste ne dit donc rien de
-        ce que ce poste garde. Ce n’est pas « aucune version ».
-      </p>
-    {:else if versions.length === 0}
-      <p class="fact" data-versions="none">
-        Aucune version enregistrée : ce poste n’a jamais été reconfiguré.
-      </p>
-    {:else}
-      <p class="fact muted" data-tally="versions">
-        {versionTally} Le poste n’en garde jamais plus de cinq.
-      </p>
-      <div class="scroll">
-        <ul class="rows">
-          {#each shownVersions as version (version.version)}
-            <li>
-              <span class="what">version {frenchInteger(version.version)}</span>
-              <span class="detail">{frenchDateTime(version.modified_at)}</span>
-              <span class="detail">{version.config_fingerprint}</span>
-              <Act
-                kind="destructive"
-                label="Remettre cette version en service"
-                protected
-                busy={working === `restore-${String(version.version)}`}
-                disabled={busy}
-                onrun={() => void restore(version.version)}
-              />
-            </li>
-          {/each}
-        </ul>
+      <dl class="identity">
+        <dt>Empreinte de la configuration en service</dt>
+        <dd data-fingerprint>{health.config_fingerprint}</dd>
+        <dt>Version du binaire</dt>
+        <dd>{health.version}</dd>
+        <dt>Répertoire de données</dt>
+        <dd>{health.disk === null ? 'non publié par ce poste' : health.disk.path}</dd>
+        <dt>Espace disque</dt>
+        <dd>
+          {#if health.disk === null}
+            non mesuré
+          {:else}
+            {frenchBytes(health.disk.free_bytes)} libres sur
+            {frenchBytes(health.disk.total_bytes)} — seuil d’alerte
+            {frenchInteger(health.disk.alert_mb)} Mo
+          {/if}
+        </dd>
+      </dl>
+    </Panel>
+  </div>
+
+  <div class="subpanel" hidden={tab !== 'clone'}>
+    <Panel
+      title="Exporter, importer"
+      note="Pour installer un autre poste : ce fichier emporte les tarifs, les garde-fous, l’étiquette, les catégories, et les réglages du matériel que les quatre postes partagent — le décalage d’étiquette, le noircissement, la vitesse, le débit de la balance. Reste ici ce qui désigne ce poste-ci ou ce magasin — le mot de passe, le code de secours, le numéro et le nom du poste, le port de la balance, la file d’impression, l’adresse du partage et son compte, le chemin des images et le réseau."
+    >
+      <div class="actions">
+        <Act
+          label="Exporter tout"
+          protected
+          busy={working === 'export-all'}
+          disabled={busy}
+          onrun={() => void exportConfig(true)}
+        />
+        <Act
+          label="Exporter sans le matériel"
+          protected
+          busy={working === 'export-clone'}
+          disabled={busy}
+          onrun={() => void exportConfig(false)}
+        />
+        <label class="choose" class:working={working === 'import'} class:off={busy}>
+          <span>{working === 'import' ? 'Lecture du fichier…' : 'Importer un fichier'}</span>
+          <LockBadge />
+          <input
+            type="file"
+            accept=".json,application/json"
+            disabled={busy}
+            onchange={(event) => void inspect(event.currentTarget.files?.item(0))}
+          />
+        </label>
       </div>
       <p class="fact muted">
-        Remettre une version en service remplace la configuration du poste sur-le-champ, et
-        ce qui n’a pas été enregistré est perdu : c’est le seul geste de cette page qui
-        change le poste tout de suite, et le seul qui garde ses 72 px.
+        L’export emporte encore l’empreinte du mot de passe : c’est la seule lecture que le
+        poste garde derrière la clé. L’import, lui, est lu PAR LE POSTE, qui écarte les deux
+        secrets, le numéro de poste et le réseau avant de dire ce qui changerait : un fichier
+        apporté ne déplace jamais l’adresse d’écoute de ce poste-ci.
       </p>
-    {/if}
-  </Panel>
 
-  <Maintenance {admin} {draft} />
+      {#if servedError !== ''}
+        <p class="fact warned" data-served-failure>
+          La configuration en service n’a pas pu être lue : {servedError} La colonne
+          « En service » ne peut donc rien affirmer.
+        </p>
+      {/if}
+
+      {#if candidate !== null}
+        <p class="fact filename" data-filename>Fichier lu : {candidateName}</p>
+
+        {#if candidateFaults.length > 0}
+          <ImportFaults faults={candidateFaults} />
+        {/if}
+
+        {#if !compared}
+          <p class="fact warned" data-uncompared>
+            Ce fichier n’a été comparé à rien : la configuration en service n’a pas pu être
+            lue. Ni « identique », ni « n champs changent » — ce que ce fichier changerait
+            sur ce poste reste inconnu.
+          </p>
+        {:else if diff.length === 0}
+          <p class="fact same" data-same>
+            Ce fichier décrit la même configuration que celle en service : il n’y a rien à
+            recopier. C’est ce qu’on veut lire à la fin d’un clonage. Deux champs ne sont pas
+            comparés : la date du dernier enregistrement, que chaque poste écrit lui-même, et
+            le mot de passe du catalogue, qu’aucun des deux ne porte en clair.
+          </p>
+        {:else}
+          <p class="fact muted" data-tally="diff">
+            {diffTally}
+            {#if diff.length > shownDiff.length}
+              Les autres sont dans le fichier, et « Recopier » les prend tous.
+            {/if}
+          </p>
+          <ConfigDiffTable rows={shownDiff} />
+          {#if stripped.length > 0}
+            <p class="fact warned" data-stripped>
+              Ce fichier ne porte pas {frenchList(stripped.map((block) => block.name))} :
+              l’export sans le matériel les retire, et l’import ne remet que le numéro du
+              poste et le réseau. Les lignes correspondantes sont VIDES ci-dessus, et
+              « Recopier » recopie ce vide dans le brouillon.
+            </p>
+          {/if}
+          <div class="actions">
+            <Act kind="write" label={adoptLabel} disabled={busy} onrun={() => void adopt()} />
+          </div>
+          <p class="fact muted">
+            Recopier n’applique rien : les valeurs entrent dans le brouillon, et c’est
+            « Enregistrer » qui les met en service.
+          </p>
+        {/if}
+      {/if}
+    </Panel>
+
+    <Panel
+      title="Cinq versions restaurables"
+      note="Chaque enregistrement fait tourner les versions : la plus récente est la 1."
+    >
+      {#if versionsStanding === 'reading'}
+        <p class="fact muted" data-versions="reading">Lecture des versions enregistrées…</p>
+      {:else if versionsStanding === 'unreadable'}
+        <p class="fact warned" data-versions="unreadable">
+          Les versions enregistrées n’ont pas pu être lues : cette liste ne dit donc rien de
+          ce que ce poste garde. Ce n’est pas « aucune version ».
+        </p>
+      {:else if versions.length === 0}
+        <p class="fact" data-versions="none">
+          Aucune version enregistrée : ce poste n’a jamais été reconfiguré.
+        </p>
+      {:else}
+        <p class="fact muted" data-tally="versions">
+          {versionTally} Le poste n’en garde jamais plus de cinq.
+        </p>
+        <div class="scroll">
+          <ul class="rows">
+            {#each shownVersions as version (version.version)}
+              <li>
+                <span class="what">version {frenchInteger(version.version)}</span>
+                <span class="detail">{frenchDateTime(version.modified_at)}</span>
+                <span class="detail">{version.config_fingerprint}</span>
+                <Act
+                  kind="destructive"
+                  label="Remettre cette version en service"
+                  protected
+                  busy={working === `restore-${String(version.version)}`}
+                  disabled={busy}
+                  onrun={() => void restore(version.version)}
+                />
+              </li>
+            {/each}
+          </ul>
+        </div>
+        <p class="fact muted">
+          Remettre une version en service remplace la configuration du poste sur-le-champ, et
+          ce qui n’a pas été enregistré est perdu : c’est le seul geste de cette page qui
+          change le poste tout de suite, et le seul qui garde ses 72 px.
+        </p>
+      {/if}
+    </Panel>
+  </div>
+
+  <div class="subpanel" hidden={tab !== 'maintenance'}>
+    <Maintenance {admin} {draft} />
+  </div>
 </div>
 
 <style>
-  .pages {
+  .pages,
+  .subpanel {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 1.5rem;
+  }
+
+  .subpanel[hidden] {
+    display: none;
+  }
+
+  .folded {
+    margin-top: 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+  }
+
+  .folded summary {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0 0.875rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--action);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .folded summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .folded summary::before {
+    content: '▸';
+    font-size: 0.875rem;
+  }
+
+  .folded[open] summary::before {
+    content: '▾';
+  }
+
+  .folded-body {
+    padding: 0 0.875rem 0.875rem;
   }
 
   .fact {
     margin: 0.5rem 0;
-    font-size: 1.125rem;
+    font-size: 1rem;
   }
 
   .muted {
-    color: var(--ink-muted);
-    font-size: 1rem;
+    color: var(--ink-secondary);
+    font-size: 0.9375rem;
   }
 
   .filename {
@@ -624,13 +688,13 @@
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 0.25rem 1rem;
-    font-size: 1.0625rem;
+    font-size: 1rem;
     background: var(--bg);
-    border-radius: var(--radius);
+    border-radius: var(--radius-sm);
   }
 
   .identity dt {
-    color: var(--ink-muted);
+    color: var(--ink-secondary);
   }
 
   .identity dd {
@@ -645,22 +709,14 @@
     margin: 0.75rem 0 0;
   }
 
-  /*
-   * The file chooser, and the only control of this page that is not an `<Act>`: it is a
-   * `<label>` wrapping an `<input type="file">`, which a button cannot replace. It copies
-   * the NEUTRAL family of `Act` by hand — the tokens and the 44 px both, because in that
-   * component the family carries the height as much as the colour: 72 px belong to
-   * `destructive`, and reading a file into a diff is not one.
-   */
+  /* File chooser matches neutral Act sizing and never uses destructive styling. */
   .choose {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    /* The 44 px of the administration's form controls (ADR-033), spelled the way `.act`
-       spells them: this label is a command of the same page and the same density. */
     min-height: 2.75rem;
     padding: 0 1rem;
-    font-size: 1.0625rem;
+    font-size: 1rem;
     font-weight: 700;
     color: var(--ink);
     background: var(--surface);
@@ -675,37 +731,25 @@
       box-shadow var(--slide) var(--ease);
   }
 
-  /*
-   * `button:active` of app.css does not reach a label.
-   *
-   * It repeats that rule's `:not(:disabled)` AND adds `.off`, because a `<label>` has no
-   * disabled state of its own: what is disabled is the `<input>` inside it. Without the
-   * second guard the label went on shrinking under the finger while the click opened
-   * nothing at all — an answer to a dead gesture, which is the exact opposite of what §3.2
-   * asks this feedback for.
-   */
   .choose:active:not(.off) {
     transform: scale(0.975);
   }
 
-  /* The neutral family answers the pointer with its BORDER, exactly like `.read` of
-     `Act`: there is no solid background here to darken. */
   @media (hover: hover) {
     .choose:hover:not(.off) {
-      border-color: var(--ink-muted);
+      border-color: var(--ink-secondary);
       box-shadow: var(--shadow-2);
     }
   }
 
   .choose.off {
-    opacity: 0.5;
+    color: var(--ink-secondary);
+    background: var(--waiting-wash);
     box-shadow: none;
     cursor: default;
   }
 
-  /* The chooser that is reading stays FULLY legible: it is the one being watched. */
   .choose.working {
-    opacity: 1;
     border-color: var(--waiting);
   }
 
@@ -713,25 +757,6 @@
     display: none;
   }
 
-  /* A key, not a red padlock: the act is possible, it only asks who you are. The word is
-     written out — an icon alone teaches nothing to whoever does not know it (§14.4).
-     The acts carry their own; this one belongs to the chooser, which is a label.
-
-     It takes the tokens `Act` gives a NEUTRAL button, and not the inverted pair: the
-     inversion exists so the badge does not dissolve into a solid fill, and there is no
-     longer a solid fill to dissolve into. */
-  .key {
-    padding: 0.0625rem 0.375rem;
-    border-radius: var(--radius-pill);
-    background: var(--bg);
-    color: var(--ink-muted);
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-
-  /* The good news of a clone: the file and the station say the same thing (§11.5). */
   .same {
     padding: 0.5rem 0.75rem;
     border-left: 0.375rem solid var(--ready);
@@ -746,18 +771,11 @@
     background: var(--fault-wash);
   }
 
-  /*
-   * Every list of this page is BOUNDED and scrolls inside its own box.
-   *
-   * A configuration carries more than a hundred and thirty leaves, and a station cloned
-   * from another differs on most of them: the table pushed « Recopier » a full screen
-   * below the fold, and the body of the page never scrolls sideways for it either.
-   */
   .scroll {
     max-height: 24rem;
     overflow: auto;
     border: 1px solid var(--border-soft);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius);
     background: var(--bg);
   }
 
@@ -774,7 +792,7 @@
     align-items: center;
     padding: 0.5rem 0;
     border-top: 1px solid var(--border);
-    font-size: 1.0625rem;
+    font-size: 1rem;
   }
 
   .rows li:first-child {
@@ -786,6 +804,6 @@
   }
 
   .detail {
-    color: var(--ink-muted);
+    color: var(--ink-secondary);
   }
 </style>

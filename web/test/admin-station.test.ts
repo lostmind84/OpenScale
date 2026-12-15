@@ -836,36 +836,34 @@ describe('les trois champs éditables portent leur refus', () => {
   })
 })
 
-describe('le mode écran tactile (ui.touch_mode)', () => {
-  it('reflète la configuration et bascule dans le brouillon sans enregistrer tout seul', async () => {
-    servedConfig = { ...configWithPort('COM8'), ui: { touch_mode: false } }
+describe('les sous-onglets et le tiroir réseau de Poste & Sauvegardes', () => {
+  it('classe les réglages en trois onglets et déplie les paramètres réseau sur une faute', async () => {
     const { draft } = await open()
 
-    const toggle = host.querySelector<HTMLInputElement>('[data-flag="ui.touch_mode"] input')
-    expect(toggle, 'aucun interrupteur pour ui.touch_mode').not.toBeNull()
-    expect(toggle?.checked).toBe(false)
+    const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    expect(tabs.map((tab) => collapse(tab.textContent ?? ''))).toEqual([
+      'Identité & réseau',
+      'Cloner & restaurer',
+      'Maintenance',
+    ])
 
-    toggle?.click()
+    const folded = host.querySelector<HTMLDetailsElement>('details.folded')
+    expect(folded, 'aucun tiroir réseau').not.toBeNull()
+    expect(folded?.open).toBe(false)
+
+    tabs[1]?.click()
+    flushSync()
+    expect(host.querySelectorAll('.subpanel')[1]?.hasAttribute('hidden')).toBe(false)
+    expect(host.querySelectorAll('.subpanel')[0]?.hasAttribute('hidden')).toBe(true)
+
+    tabs[2]?.click()
+    flushSync()
+    expect(host.querySelectorAll('.subpanel')[2]?.hasAttribute('hidden')).toBe(false)
+
+    draft.faults = [{ field: 'network.listen', message: 'Port invalide.' }]
     flushSync()
 
-    expect(draft.flag('ui.touch_mode')).toBe(true)
-    expect(calls.some((call) => call.method === 'PUT')).toBe(false)
-  })
-})
-
-describe('l’étiquette de contenant vide (ui.container_label)', () => {
-  it('reflète la configuration et bascule dans le brouillon sans enregistrer tout seul', async () => {
-    servedConfig = { ...configWithPort('COM8'), ui: { container_label: false } }
-    const { draft } = await open()
-
-    const toggle = host.querySelector<HTMLInputElement>('[data-flag="ui.container_label"] input')
-    expect(toggle, 'aucun interrupteur pour ui.container_label').not.toBeNull()
-    expect(toggle?.checked).toBe(false)
-
-    toggle?.click()
-    flushSync()
-
-    expect(draft.flag('ui.container_label')).toBe(true)
-    expect(calls.some((call) => call.method === 'PUT')).toBe(false)
+    expect(host.querySelectorAll('.subpanel')[0]?.hasAttribute('hidden')).toBe(false)
+    expect(folded?.open).toBe(true)
   })
 })

@@ -118,19 +118,22 @@
                   field showing 0 is honest, not invented -- unlike the reference row
                   above, which has nothing to show because it has no discount to hold.
                 -->
-                <input
-                  type="text"
-                  inputmode="decimal"
-                  aria-label="Remise du tarif {index + 1}"
-                  value={discountText(tier.discount ?? 0)}
-                  oninput={(event) =>
-                    writeDiscount(
-                      `pricing.tiers.${String(index)}.discount_percent`,
-                      event.currentTarget.value,
-                    )}
-                  onfocusout={(event) =>
-                    restoreBox(event.currentTarget, discountText(tier.discount ?? 0))}
-                /> %
+                <div class="discount-row">
+                  <input
+                    type="text"
+                    inputmode="decimal"
+                    aria-label="Remise du tarif {index + 1}"
+                    value={discountText(tier.discount ?? 0)}
+                    oninput={(event) =>
+                      writeDiscount(
+                        `pricing.tiers.${String(index)}.discount_percent`,
+                        event.currentTarget.value,
+                      )}
+                    onfocusout={(event) =>
+                      restoreBox(event.currentTarget, discountText(tier.discount ?? 0))}
+                  />
+                  <span class="pct">%</span>
+                </div>
                 <span class="hint">
                   un produit à 10,00 €/kg s’affiche {previewOf(tier.discount ?? 0)} €/kg
                 </span>
@@ -222,10 +225,27 @@
     border-radius: var(--radius-sm);
   }
 
+  .discount-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  .discount-row input {
+    width: 5.5rem;
+    min-width: 5.5rem;
+  }
+
+  .pct {
+    font-weight: 600;
+    color: var(--ink-secondary);
+  }
+
   .hint {
-    flex: 1 1 20rem;
-    color: var(--ink-muted);
-    font-size: 1rem;
+    display: block;
+    margin-top: 0.25rem;
+    color: var(--ink-secondary);
+    font-size: 0.875rem;
   }
 
   .tier-actions {
@@ -253,8 +273,8 @@
   }
 
   .row-action:disabled {
-    color: var(--ink-muted);
-    background: var(--bg);
-    cursor: not-allowed;
+    color: var(--ink-secondary);
+    background: var(--waiting-wash);
+    cursor: default;
   }
 </style>

@@ -57,7 +57,7 @@
     padding: 0.875rem 1rem;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-left: 0.5rem solid var(--waiting);
+    border-left: 0.375rem solid var(--waiting);
     border-radius: var(--radius);
   }
 
@@ -67,10 +67,12 @@
 
   .light[data-level='warn'] {
     border-left-color: var(--warning);
+    background: var(--warning-wash);
   }
 
   .light[data-level='fault'] {
     border-left-color: var(--fault);
+    background: var(--fault-wash);
   }
 
   header {
@@ -81,13 +83,13 @@
 
   h3 {
     margin: 0;
-    font-size: 1.25rem;
+    font-size: 1.0625rem;
     font-weight: 700;
   }
 
   .dot {
-    width: 1rem;
-    height: 1rem;
+    width: 0.75rem;
+    height: 0.75rem;
     border-radius: 50%;
     background: var(--waiting);
     flex: none;
@@ -105,30 +107,40 @@
     background: var(--fault);
   }
 
-  /* « Je ne peux pas le savoir d'ici » n'est pas « en panne » : l'anneau creux le dit
-     sans couleur, comme les cinq verdicts de `diag.Status`. */
   .dot[data-level='unknown'],
   .dot[data-level='off'] {
     background: transparent;
-    box-shadow: inset 0 0 0 3px var(--waiting);
+    box-shadow: inset 0 0 0 2.5px var(--waiting);
   }
 
   .verdict {
     margin-left: auto;
-    font-size: 1rem;
+    font-size: 0.875rem;
     font-weight: 700;
-    color: var(--ink-muted);
-    letter-spacing: 0.03em;
+    color: var(--ink);
+    background: var(--waiting-wash);
+    padding: 0.0625rem 0.5rem;
+    border-radius: var(--radius-pill);
+  }
+
+  .light[data-level='ok'] .verdict {
+    background: var(--ready-wash);
+  }
+
+  .light[data-level='warn'] .verdict,
+  .light[data-level='fault'] .verdict {
+    background: var(--surface);
   }
 
   .value {
     margin: 0;
-    font-size: 1.125rem;
+    font-size: 0.9375rem;
+    color: var(--ink-secondary);
   }
 
   .remedy {
     margin: 0;
-    font-size: 1rem;
-    color: var(--ink-muted);
+    font-size: 0.9375rem;
+    color: var(--ink);
   }
 </style>

@@ -26,21 +26,22 @@
 
 <style>
   .panel {
-    padding: 1rem 1.25rem 1.25rem;
+    padding: 1.25rem 1.5rem 1.5rem;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
   }
 
   h2 {
-    margin: 0 0 0.5rem;
-    font-size: 1.5rem;
+    margin: 0;
+    font-size: 1.25rem;
     font-weight: 700;
+    letter-spacing: -0.01em;
   }
 
   .note {
-    margin: 0 0 0.75rem;
+    margin: 0.25rem 0 1rem;
     font-size: 1rem;
-    color: var(--ink-muted);
+    color: var(--ink-secondary);
   }
 </style>
