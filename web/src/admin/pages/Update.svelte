@@ -174,111 +174,198 @@
   }
 </script>
 
-<Panel title="Version de ce poste">
-  {#if current === null}
-    <p class="fact muted">{readFailure === '' ? 'Lecture…' : readFailure}</p>
-  {:else}
-    {#if readFailure !== ''}
-      <p class="fault">{readFailure}</p>
-    {/if}
-    <dl>
-      <dt>Version installée</dt>
-      <dd>{current.running}</dd>
-      <dt>Dépôt suivi</dt>
-      <dd>{current.repository}</dd>
-      {#if current.checked_at !== ''}
-        <dt>Dernière vérification</dt>
-        <dd>{frenchDateTime(current.checked_at)}</dd>
-      {/if}
-    </dl>
-
-    {#if !current.supported}
-      <p class="fact muted">
-        La mise à jour depuis cet écran n’existe que sur les postes Windows. Sur les
-        autres, elle se fait à la main — voir la notice d’installation.
-      </p>
-    {:else if current.available}
-      <p class="fact">
-        Version disponible : <strong>{current.latest}</strong>
-        {#if current.published_at !== ''}, publiée le {frenchDateTime(current.published_at)}{/if}.
-        {#if current.html_url !== ''}
-          <a href={current.html_url} target="_blank" rel="noreferrer noopener">
-            Voir les nouveautés
-          </a>
-        {/if}
-      </p>
+<div class="pages">
+  <Panel
+    title="Version de ce poste"
+    note="État relevé par ce poste lors de sa dernière vérification."
+  >
+    {#if current === null}
+      <p class="fact muted">{readFailure === '' ? 'Lecture…' : readFailure}</p>
     {:else}
-      <p class="fact muted">Ce poste est à jour.</p>
-    {/if}
-  {/if}
-</Panel>
+      {#if readFailure !== ''}
+        <p class="fault">{readFailure}</p>
+      {/if}
+      <dl class="kv-list">
+        <dt>Version installée</dt>
+        <dd>{current.running}</dd>
+        <dt>Dépôt suivi</dt>
+        <dd><code>{current.repository}</code></dd>
+        {#if current.checked_at !== ''}
+          <dt>Dernière vérification</dt>
+          <dd>{frenchDateTime(current.checked_at)}</dd>
+        {/if}
+      </dl>
 
-{#if current !== null && current.supported}
-  <Panel title="Installer">
-    <div class="row">
-      <Act
-        kind="read"
-        label="Vérifier maintenant"
-        protected
-        act="check"
-        busy={working === 'check'}
-        disabled={switching}
-        onrun={() => void check()}
-      />
-      {#if canInstall}
+      {#if !current.supported}
+        <p class="fact muted mt">
+          La mise à jour depuis cet écran n’existe que sur les postes Windows. Sur les
+          autres, elle se fait à la main — voir la notice d’installation.
+        </p>
+      {:else if current.available}
+        <div class="update-available-row">
+          <span>
+            Nouvelle version disponible : <strong>{current.latest}</strong>
+            {#if current.published_at !== ''}(publiée le {frenchDateTime(current.published_at)}){/if}
+          </span>
+          {#if current.html_url !== ''}
+            <a class="external-link" href={current.html_url} target="_blank" rel="noreferrer noopener">
+              Voir les nouveautés ↗
+            </a>
+          {/if}
+        </div>
+      {:else}
+        <p class="fact muted mt">Ce poste est à jour.</p>
+      {/if}
+    {/if}
+  </Panel>
+
+  {#if current !== null && current.supported}
+    <Panel title="Installer">
+      <div class="row">
         <Act
-          kind="destructive"
-          label={`Installer la version ${latest}`}
+          kind="read"
+          label="Vérifier maintenant"
           protected
-          act="apply"
-          busy={working === 'apply'}
-          onrun={() => void install(latest)}
+          act="check"
+          busy={working === 'check'}
+          disabled={switching}
+          onrun={() => void check()}
         />
-      {/if}
-    </div>
+        {#if canInstall}
+          <Act
+            kind="destructive"
+            label={`Installer la version ${latest}`}
+            protected
+            act="apply"
+            busy={working === 'apply'}
+            onrun={() => void install(latest)}
+          />
+        {/if}
+      </div>
 
-    {#if canInstall}
-      <p class="fact muted">
-        Le poste va s’arrêter environ une minute. L’écran client s’éteindra puis reviendra
-        tout seul. Si la nouvelle version ne démarre pas, la précédente sera remise
-        automatiquement — mais les données enregistrées, elles, ne reviendront pas en
-        arrière.
-      </p>
-    {/if}
-
-    {#if switching}
-      <p class="fact">Mise à jour en cours. Le poste redémarre, ne le débranchez pas.</p>
-    {/if}
-    {#if switchReport !== ''}
-      <p class="fault">{switchReport}</p>
-    {/if}
-  </Panel>
-{/if}
-
-{#if outcome !== null}
-  <Panel title="Dernière tentative">
-    <p class="fact" data-outcome={outcome.status}>{OUTCOMES[outcome.status]}</p>
-    <dl>
-      <dt>Depuis</dt>
-      <dd>{outcome.from === '' ? '—' : outcome.from}</dd>
-      <dt>Vers</dt>
-      <dd>{outcome.to === '' ? '—' : outcome.to}</dd>
-      {#if outcome.finished_at !== ''}
-        <dt>Terminée le</dt>
-        <dd>{frenchDateTime(outcome.finished_at)}</dd>
+      {#if canInstall}
+        <p class="fact muted">
+          Le poste va s’arrêter environ une minute. L’écran client s’éteindra puis reviendra
+          tout seul. Si la nouvelle version ne démarre pas, la précédente sera remise
+          automatiquement — mais les données enregistrées, elles, ne reviendront pas en
+          arrière.
+        </p>
       {/if}
-      {#if outcome.reason !== ''}
-        <dt>Raison</dt>
-        <dd>{outcome.reason}</dd>
+
+      {#if switching}
+        <p class="fact">Mise à jour en cours. Le poste redémarre, ne le débranchez pas.</p>
       {/if}
-    </dl>
-  </Panel>
-{/if}
+      {#if switchReport !== ''}
+        <p class="fault">{switchReport}</p>
+      {/if}
+    </Panel>
+  {/if}
+
+  {#if outcome !== null}
+    <Panel title="Dernière tentative">
+      <p class="fact" data-outcome={outcome.status}>{OUTCOMES[outcome.status]}</p>
+      <dl class="kv-list">
+        <dt>Depuis</dt>
+        <dd>{outcome.from === '' ? '—' : outcome.from}</dd>
+        <dt>Vers</dt>
+        <dd>{outcome.to === '' ? '—' : outcome.to}</dd>
+        {#if outcome.finished_at !== ''}
+          <dt>Terminée le</dt>
+          <dd>{frenchDateTime(outcome.finished_at)}</dd>
+        {/if}
+        {#if outcome.reason !== ''}
+          <dt>Raison</dt>
+          <dd>{outcome.reason}</dd>
+        {/if}
+      </dl>
+    </Panel>
+  {/if}
+</div>
 
 <style>
+  .pages {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+
+  .kv-list {
+    margin: 0.5rem 0 0;
+    display: grid;
+    grid-template-columns: minmax(12rem, auto) 1fr;
+    border-top: 1px solid var(--border-soft);
+  }
+
+  .kv-list dt {
+    padding: 0.625rem 1.25rem 0.625rem 0;
+    border-bottom: 1px solid var(--border-soft);
+    font-size: 0.9375rem;
+    color: var(--ink-secondary);
+    font-weight: 500;
+  }
+
+  .kv-list dd {
+    margin: 0;
+    padding: 0.625rem 0;
+    border-bottom: 1px solid var(--border-soft);
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.9375rem;
+  }
+
+  .update-available-row {
+    margin-top: 1rem;
+    padding: 0.625rem 1rem;
+    border-radius: var(--radius-sm);
+    background: var(--ready-wash);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+  }
+
+  .external-link {
+    font-weight: 600;
+    color: var(--action);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    min-height: 2.75rem;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .fact {
+    margin: 0.5rem 0;
+    font-size: 1rem;
+  }
+
+  .muted {
+    color: var(--ink-secondary);
+    font-size: 0.9375rem;
+  }
+
+  .mt {
+    margin-top: 1rem;
+  }
+
+  .fault {
+    margin: 0.5rem 0;
+    padding: 0.5rem 0.75rem;
+    background: var(--fault-wash);
+    border-left: 0.25rem solid var(--fault);
+    border-radius: var(--radius-sm);
+  }
+
   .row {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 0.75rem;
     margin-bottom: 0.75rem;
   }

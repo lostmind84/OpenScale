@@ -495,7 +495,7 @@ describe('l’interrupteur des noms techniques', () => {
 
   it('laisse la barre de refus nommer le champ en français, la clé restant dessous', async () => {
     await openAdmin()
-    await press('Matériel')
+    await press('Balance & Imprimante')
     await changeAField()
     await press('Enregistrer la configuration')
 
@@ -519,7 +519,7 @@ describe('l’interrupteur des noms techniques', () => {
     }
     await openAdmin()
     // Le bandeau vient du BROUILLON, que seule l'ouverture d'une page de réglages lit.
-    await press('Matériel')
+    await press('Balance & Imprimante')
 
     const banner = host.querySelector('[data-pending]')
     expect(banner, 'aucun bandeau de confirmation').not.toBeNull()
@@ -540,7 +540,7 @@ describe('l’interrupteur des noms techniques', () => {
   it('dit d’une clé périmée ce qu’elle est, sans cesser de nommer celle qu’on retire', async () => {
     retired = [RETIRED_KEY]
     await openAdmin()
-    await press('Matériel')
+    await press('Balance & Imprimante')
 
     const bar = host.querySelector('footer')?.textContent ?? ''
     expect(bar).toContain('des réglages que cette version du poste ne connaît plus')

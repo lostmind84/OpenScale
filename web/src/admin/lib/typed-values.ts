@@ -52,3 +52,26 @@ export function restoreBox(target: EventTarget | null, stored: string): void {
   if (!(target instanceof HTMLInputElement) || target.value === stored) return
   target.value = stored
 }
+
+/**
+ * Formats stored integer cents as decimal euros for display in an amount input.
+ *
+ * @param raw - stored configuration value in cents, or undefined/null.
+ */
+export function centsToEurosText(raw: unknown): string {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return ''
+  return String(raw / 100)
+}
+
+/**
+ * Parses an euro amount typed with comma or dot into integer cents, or null when empty/invalid.
+ *
+ * @param typed - raw box text in euros.
+ */
+export function eurosTypedToCents(typed: string): number | null {
+  const normalized = typed.trim().replace(',', '.')
+  if (!/^\d+(?:\.\d{1,2})?$/u.test(normalized)) return null
+  const value = Number(normalized)
+  if (!Number.isFinite(value)) return null
+  return Math.round(value * 100)
+}

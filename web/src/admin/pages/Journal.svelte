@@ -474,17 +474,10 @@
   div.journal {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 1.5rem;
     max-width: none;
-    /*
-     * The reading column of §14.4, applied to the PROSE of this page and to nothing else.
-     *
-     * It is the SAME figure `App.svelte` bounds every other page with, written twice
-     * because no token carries it and a page that has left `.page > *` cannot inherit it.
-     * Two numbers that must move together and nothing holding them is how they drift, so
-     * `admin-journal.test.ts` reads both files and fails when they stop being equal.
-     */
-    --reading-column: 68rem;
+    /* Synchronized with `.page > *` max-width in App.svelte (`60rem`). */
+    --reading-column: 60rem;
   }
 
   .filters {

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import LockBadge from './LockBadge.svelte'
+
   /**
    * A button of the administration screens.
    *
@@ -57,7 +59,7 @@
   onclick={onrun}
 >
   {busy ? 'En cours…' : label}
-  {#if guarded}<span class="key" title="Demande le mot de passe">clé</span>{/if}
+  {#if guarded}<LockBadge />{/if}
 </button>
 
 <style>
@@ -127,36 +129,37 @@
     }
   }
 
-  .act:disabled {
-    opacity: 0.5;
+  .act:disabled,
+  .act.read:disabled,
+  .act.write:disabled {
+    color: var(--ink-secondary);
+    background: var(--waiting-wash);
+    border: 1px solid var(--border);
+    box-shadow: none;
+    opacity: 1;
+    cursor: default;
+  }
+
+  .act.destructive:disabled {
+    opacity: 0.55;
     box-shadow: none;
     cursor: default;
   }
 
-  /* The button that is working stays FULLY legible: it is the one being watched. */
+  /* Keep working busy buttons in their family hue so the action stays obvious. */
   .act.busy:disabled {
     opacity: 1;
   }
 
-  /* A key, not a red padlock: the act IS possible, it only asks who you are. The word is
-     spelled out — an icon alone teaches nothing to someone who does not already know
-     it. */
-  .key {
-    padding: 0.0625rem 0.375rem;
-    border-radius: var(--radius-pill);
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    background: var(--bg);
-    color: var(--ink-muted);
+  .act.write.busy:disabled {
+    color: var(--surface);
+    background: var(--action);
+    border-color: var(--action);
   }
 
-  /* Over a solid fill the badge inverts rather than sinking into it. It keeps the ink:
-     a colour does not carry letters, that is the rule of §14.2. */
-  .write .key,
-  .destructive .key {
-    background: var(--surface);
-    color: var(--ink);
+  .act.destructive.busy:disabled {
+    color: var(--surface);
+    background: var(--danger);
+    border-color: var(--danger);
   }
 </style>

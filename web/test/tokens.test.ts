@@ -31,6 +31,10 @@ const TOKENS: Record<string, string> = {
   '--focus': '#1e5fa8',
   '--action': '#17518f',
   '--danger': '#a11f19',
+  '--ink-secondary': '#4a4740',
+  '--action-wash': '#edf3fa',
+  '--waiting-wash': '#f4f3f2',
+  '--surface-subtle': '#faf9f6',
 }
 
 /**
@@ -43,6 +47,13 @@ const TEXT_PAIRS = [
   { fg: '--ink', bg: '--surface', px: 18 },
   { fg: '--ink-muted', bg: '--bg', px: 18 },
   { fg: '--ink-muted', bg: '--surface', px: 24 },
+  { fg: '--ink-secondary', bg: '--bg', px: 24 },
+  { fg: '--ink-secondary', bg: '--surface', px: 24 },
+  { fg: '--ink-secondary', bg: '--waiting-wash', px: 24 },
+  { fg: '--ink-secondary', bg: '--surface-subtle', px: 24 },
+  { fg: '--action', bg: '--bg', px: 24 },
+  { fg: '--action', bg: '--surface', px: 24 },
+  { fg: '--action', bg: '--action-wash', px: 24 },
 ] as const
 
 /**
@@ -149,7 +160,7 @@ describe('les deux fonds pleins de l’administration', () => {
 
   it('les déclare dans app.css et pas seulement dans ce test', () => {
     const css = readFileSync(join(SOURCE_DIR, 'app.css'), 'utf8')
-    for (const token of ['--action', '--danger']) {
+    for (const token of ['--action', '--danger', '--ink-secondary', '--action-wash', '--surface-subtle']) {
       expect(css).toContain(`${token}: ${TOKENS[token] as string}`)
     }
   })

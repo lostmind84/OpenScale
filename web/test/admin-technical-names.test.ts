@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Rules from '../src/admin/pages/Rules.svelte'
+import Screen from '../src/admin/pages/Screen.svelte'
 import Station from '../src/admin/pages/Station.svelte'
 import { Draft } from '../src/admin/lib/draft.svelte'
 import type { FaultDTO } from '../src/admin/lib/dto'
@@ -269,7 +270,39 @@ describe('la page Poste, un fichier importé sous les yeux', () => {
 
     expect(refusalsText()).toContain('limits.max_weight_g')
     expect(diffRowText('scale.options.port')).toContain('scale.options.port')
-    expect(keysIn(pageText())).toContain('ui.touch_mode')
-    expect(keysIn(pageText())).toContain('ui.container_label')
+  })
+})
+
+describe('la page Écran client', () => {
+  it('cache les clés ui.* par défaut puis les montre quand on coche', async () => {
+    const draft = new Draft(new Admin())
+    draft.config = {
+      ...configWithPort('COM8'),
+      ui: {
+        touch_mode: false,
+        container_label: false,
+        show_by_unit_products: false,
+        grid_columns: 0,
+        min_products_for_chip: 2,
+      },
+    }
+    component = mount(Screen, { target: host, props: { draft } })
+    flushSync()
+    await settle()
+
+    expect(keysIn(pageText())).toEqual([])
+
+    showTechnicalNames()
+
+    const shown = keysIn(pageText())
+    for (const key of [
+      'ui.touch_mode',
+      'ui.container_label',
+      'ui.show_by_unit_products',
+      'ui.grid_columns',
+      'ui.min_products_for_chip',
+    ]) {
+      expect(shown).toContain(key)
+    }
   })
 })

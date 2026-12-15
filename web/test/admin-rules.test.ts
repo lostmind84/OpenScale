@@ -868,3 +868,77 @@ describe('dropRetired ne ment jamais sur ce qu’il a fait', () => {
     expect(draft.value('barcode.verify_reference_check_digit')).toBe(true)
   })
 })
+
+describe('euros, arrondis et sous-onglets de Tarifs & Règles', () => {
+  it('affiche et saisit le plafond de montant en euros tout en écrivant des centimes', () => {
+    const draft = open()
+    const amountField = fieldOf('limits.max_amount_cents')
+    expect(amountField.value).toBe('999.99')
+
+    type(amountField, '45.5')
+    expect(draft.value('limits.max_amount_cents')).toBe(4550)
+  })
+
+  it('garde le plafond du fichier quand on vide le champ en euros et le remet à la sortie', () => {
+    const fresh = open()
+    const box = fieldOf('limits.max_amount_cents')
+    box.value = ''
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+
+    expect(fresh.value('limits.max_amount_cents')).toBe(99999)
+    expect(fresh.dirty).toBe(false)
+    leave(box)
+    expect(box.value).toBe('999.99')
+  })
+
+  it('propose trois modes d’arrondi dans des listes déroulantes et met à jour le brouillon', () => {
+    const draft = open()
+
+    for (const path of ['pricing.unit_price_rounding', 'pricing.amount_rounding']) {
+      const id = `field-${path.replace(/\./gu, '-')}`
+      const select = host.querySelector<HTMLSelectElement>(`#${id}`)
+      expect(select, `aucune liste déroulante pour ${path}`).not.toBeNull()
+      const options = [...(select?.options ?? [])].map((option) => option.value)
+      expect(options).toEqual(['half_up', 'truncate', 'half_even'])
+    }
+
+    const unitSelect = host.querySelector<HTMLSelectElement>('#field-pricing-unit_price_rounding')
+    if (unitSelect === null) throw new Error('select unit_price_rounding introuvable')
+    unitSelect.value = 'half_even'
+    unitSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    flushSync()
+
+    const amountSelect = host.querySelector<HTMLSelectElement>('#field-pricing-amount_rounding')
+    if (amountSelect === null) throw new Error('select amount_rounding introuvable')
+    amountSelect.value = 'truncate'
+    amountSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    flushSync()
+
+    expect(draft.value('pricing.unit_price_rounding')).toBe('half_even')
+    expect(draft.value('pricing.amount_rounding')).toBe('truncate')
+  })
+
+  it('bascule entre Tarifs, Limites de pesée et Paramètres experts', () => {
+    const draft = open()
+    const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    expect(tabs.map((tab) => collapse(tab.textContent ?? ''))).toEqual([
+      'Tarifs',
+      'Limites de pesée',
+      'Paramètres experts',
+    ])
+
+    tabs[1]?.click()
+    flushSync()
+    expect(host.querySelectorAll('.subpanel')[1]?.hasAttribute('hidden')).toBe(false)
+    expect(host.querySelectorAll('.subpanel')[0]?.hasAttribute('hidden')).toBe(true)
+
+    tabs[2]?.click()
+    flushSync()
+    expect(host.querySelectorAll('.subpanel')[2]?.hasAttribute('hidden')).toBe(false)
+
+    draft.faults = [{ field: 'limits.min_weight_g', message: 'Trop bas.' }]
+    flushSync()
+    expect(host.querySelectorAll('.subpanel')[1]?.hasAttribute('hidden')).toBe(false)
+  })
+})

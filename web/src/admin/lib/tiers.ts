@@ -247,3 +247,22 @@ export function tierChoices(tiers: Tier[], current: string): { value: string; la
   }
   return choices
 }
+
+const ROUNDING_LABELS: { value: string; label: string }[] = [
+  { value: 'half_up', label: 'Arrondi commercial classique (0,5 au-dessus)' },
+  { value: 'truncate', label: 'Troncature (au centime inférieur)' },
+  { value: 'half_even', label: 'Arrondi bancaire (au pair le plus proche)' },
+]
+
+/**
+ * Builds `<select>` options for rounding policies without hiding an unknown value
+ * already carried by the configuration document.
+ *
+ * @param current - currently configured policy string.
+ */
+export function roundingChoices(current: string): { value: string; label: string }[] {
+  if (current === '' || ROUNDING_LABELS.some((option) => option.value === current)) {
+    return ROUNDING_LABELS
+  }
+  return [{ value: current, label: current }, ...ROUNDING_LABELS]
+}
